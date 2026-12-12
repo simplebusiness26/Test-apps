@@ -40,7 +40,7 @@ const permit = async (req, expected) => {
     (await hex(k.slice(7))) === expected
   )
 }
-const cap = (env) => Math.min(380, Math.max(0, Number(env.SHARE) || 0))
+const cap = (env) => Math.min(4000, Math.max(0, Number(env.SHARE) || 0))
 const stub = (ns, name) => ns.get(ns.idFromName(name))
 const archive = (env, path, init) =>
   stub(env.SAFE, 'glade-safekeeping-v1').fetch('https://internal/' + path, init)
