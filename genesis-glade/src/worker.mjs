@@ -379,7 +379,12 @@ export class Inhabitant {
         w.due =
           err === 'quota' || b.used + job.hold > b.cap
             ? reset(at)
-            : at + Math.min(1800000, 30000 * 2 ** Math.min(w.errors, 6))
+            : at +
+              Math.min(
+                1800000,
+                30000 * 2 ** Math.min(w.errors, 6),
+                w.calls < 10 ? 90000 : 1800000,
+              )
       }
       w.audit = [...w.audit.slice(-11), audit]
       await this.commit(tx, w, {

@@ -207,3 +207,32 @@ test('workerd SQLite commissioning, identity, alarm, owner, public denial and re
   assert.equal((await (await call('api/history')).json()).entries.length, 1)
   assert((await admin('verify')).ok)
 })
+
+test('normalises one nested decision without inferring a verb or expanding authority', () => {
+  const d = decode({
+    choices: [
+      {
+        message: {
+          content: JSON.stringify({
+            ...candidate,
+            action: { type: 'research', params: { topic: 'pine' } },
+          }),
+        },
+      },
+    ],
+  })
+  assert.equal(d.action, 'research')
+  assert.equal(d.topic, 'pine')
+  assert.throws(() => decode({ response: { action: { title: 'no verb' } } }))
+  assert.throws(() =>
+    decode({
+      response: { site: 'lab', action: { type: 'walk', site: 'garden' } },
+    }),
+  )
+  assert.throws(() =>
+    validate(
+      decode({ response: { ...candidate, action: { type: 'deploy' } } }),
+      birth(1, 380),
+    ),
+  )
+})
