@@ -280,3 +280,30 @@ test('pocket notebook keeps voluntary pages separate from movement, never publis
   )
   assert.equal(page.pages[0].event, 1)
 })
+test('notebook normalises optional event numbers and free text without assuming disclosure', async () => {
+  const w = birth(12345, 380)
+  enact(w, await perform(candidate, w, {}), 12360)
+  w.seq++
+  propose(w, { op: 'install', module: 'notebook' })
+  const pageInput = (page) =>
+    perform({ ...candidate, action: 'sit', page }, w, {})
+  const a = await pageInput('A test sentence.')
+  assert.equal(a.pages[0].share, false)
+  assert.equal(a.pages[0].contextual, true)
+  assert.equal(a.pages[0].event, 1)
+  const b = await pageInput({
+    text: 'A test sentence.',
+    event: '#1',
+    share: true,
+  })
+  assert.equal(b.pages[0].contextual, false)
+  assert.equal(b.pages[0].share, true)
+  const c = await pageInput({
+    text: 'Rejected draft',
+    event: '#200',
+    share: true,
+  })
+  assert.equal(c.pageError, 'invalid_page')
+  assert.equal(c.rejectedDrafts.page.text, 'Rejected draft')
+  assert(!JSON.stringify(enact(w, c, 12400)).includes('Rejected draft'))
+})

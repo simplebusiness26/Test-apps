@@ -300,8 +300,28 @@ export class Inhabitant {
         const event = await db.transaction(async (tx) => {
           const current = await tx.get('life')
           check(!current.lease && w.seq === current.seq, 'busy')
-          const v = migrate(current),
-            row = propose(v, b)
+          const v = migrate(current)
+          let row
+          if (b.op === 'repairNotebook') {
+            const prior = await tx.get(key(v.seq))
+            check(
+              prior?.decision?.pageError &&
+                v.activity?.id === v.seq &&
+                v.seq === b.id &&
+                !v.paused &&
+                !v.issue &&
+                v.activity.kind !== 'sleep' &&
+                v.tools.includes('notebook') &&
+                v.restUntil <= now &&
+                v.repairDay !== day(now) &&
+                v.budget.used + 100 < v.budget.cap,
+              'invalid',
+            )
+            v.repairDay = day(now)
+            v.repairNotice = true
+            v.due = Math.min(v.due, now + 12000)
+            row = { type: 'notebook_repaired', previous: v.seq }
+          } else row = propose(v, b)
           // An installation can notify the inhabitant once per UTC day. No direct
           // inference, no interrupting a chosen pause and no bypass of budget checks.
           if (row.module && ['installed', 'resolved'].includes(row.type)) {
@@ -427,6 +447,7 @@ export class Inhabitant {
       let w = await tx.get('life')
       if (w?.lease?.id !== job.w.calls) return
       w.lease = null
+      delete w.repairNotice
       const b = w.budget
       b.used = Math.ceil((b.used - job.hold + cost.neurons) * 1000) / 1000
       if (cost.source === 'tokens') b.avg = b.avg * 0.72 + cost.neurons * 0.28

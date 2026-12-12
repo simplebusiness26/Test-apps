@@ -438,7 +438,14 @@ function card(e, tab) {
   const x = work.content
   a.append(node('h3', work.title))
   if (work.event)
-    a.append(node('p', 'Reflecting on event #' + work.event, 'muted'))
+    a.append(
+      node(
+        'p',
+        (work.contextual ? 'Context at writing · #' : 'Reflecting on event #') +
+          work.event,
+        'muted',
+      ),
+    )
   if (e.kind !== 'diary')
     a.append(
       node(

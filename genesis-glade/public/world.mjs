@@ -112,7 +112,7 @@ export function makeWorld(scene) {
      vec3 line=normalize(ray);
      float along=dot(mid-gladeAim,line);
      vec3 gap=mid-(gladeAim+along*line);
-     if(cut>.5 && mid.y>.24 && along>.68 && along<length(ray)+1.8 && length(gap)<1.24+min(1.66,length(instanceMatrix[0].xyz))){gl_Position=vec4(3.,3.,3.,1.);}
+     if(cut>.5 && mid.y>.24 && along>.28 && along<length(ray)+1.8 && length(gap)<1.24+min(1.66,length(instanceMatrix[0].xyz))){gl_Position=vec4(3.,3.,3.,1.);}
     #endif
    `,
         )
@@ -351,12 +351,23 @@ export function makeWorld(scene) {
   }
   for (let i = 0; i < 34; i++) {
     const a = i * 2.39996
-    tree(
-      -6.82 + Math.sin(a) * (1.9 + random() * 3.45),
-      5.7 + Math.cos(a) * (1.4 + random() * 2.52),
-      0.55 + 0.53 * random(),
-      i % 2 === 0,
+    // Preserve a clear landing around the forest and both approach paths.
+    let x = -6.82 + Math.sin(a) * (1.9 + random() * 3.45)
+    let z = 5.7 + Math.cos(a) * (1.4 + random() * 2.52)
+    const size = 0.55 + 0.53 * random()
+    const u = Math.max(
+      0,
+      Math.min(1, (-4.4 * x + 4.1 * z) / (4.4 ** 2 + 4.1 ** 2)),
     )
+    if (
+      Math.hypot(x + 4.4 * u, z - 4.1 * u) < 2.2 ||
+      (x > -6.4 && z < 5.7) ||
+      (x > -9.3 && x < -6.5 && z < 3.5)
+    ) {
+      x = -8.8 + Math.sin(a) * 2.4
+      z = 6.3 + Math.cos(a) * 1.8
+    }
+    tree(x, z, size, i % 2 === 0)
   }
   for (const [x, z, s] of [
     [-3, -1, 1.05],

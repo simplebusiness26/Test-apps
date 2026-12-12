@@ -48,7 +48,7 @@ research: topic (2-72 letters and spaces, public Wikipedia). recall: ref (prior 
 ${
   w.tools.includes('notebook')
     ? `You have a pocket notebook wherever you go. At this moment decide for yourself whether to keep a diary page, make a small original work, both or neither. This needn't interrupt your chosen activity. Optional additional keys:
-"page":{"title":"...","content":"...","share":true or false,"event":number of one actual past experience from latest}. Use your own words and keep it grounded in that experience. Never include private notes or claim unfinished work as done.
+"page":{"title":"...","content":"...","share":true or false,"event":optional integer id from latest}. Use your own words grounded in real experiences shown in latest. Never include private notes or claim unfinished work as done.
 "piece":{"action":"write" or "art" or "music" or "code" or "invention","title":"...","content":your actual original creation in its required format,"share":true or false,"done":true or false}. No placeholder text. Omit either key if you prefer. All sharing is your own choice.`
     : ''
 }
@@ -68,6 +68,9 @@ Keep the whole reply under 500 tokens. Use only keys needed.`
     latest: w.recent.slice(-5),
     recentPages: w.pages?.slice(-3),
     newEquipment: w.newEquipment,
+    notice: w.repairNotice
+      ? 'Your earlier notebook submission failed validation. Its text was not saved. If you wish, make a fresh page or work in the format above. You may also skip it and do anything else.'
+      : undefined,
     lastFailure: w.issue || undefined,
     openProjects: w.projects.slice(-4),
     requests: w.requests
@@ -218,14 +221,31 @@ export async function perform(raw, w, db, send) {
   if (w.tools.includes('notebook')) {
     const pages = []
     for (const k of ['page', 'piece']) {
-      const input = raw[k]
-      if (!plain(input)) continue
+      const input =
+        k === 'page' && typeof raw[k] === 'string'
+          ? { content: raw[k] }
+          : raw[k]
+      if (input == null || input === false) continue
       try {
-        const kind = k === 'page' ? 'diary' : input.action
+        check(plain(input), 'page_type')
+        const kind = k === 'page' ? 'diary' : (input.action ?? input.type)
+        const content = input.content ?? input.text ?? input.entry
+        const title =
+          str(input.title, 72) ||
+          (typeof content === 'string'
+            ? content.trim().split(/\s+/).slice(0, 6).join(' ')
+            : '')
+        const last = w.recent.filter((r) => r.site).at(-1)
+        const event =
+          input.event == null
+            ? last?.id
+            : /^#?\d+$/.test(String(input.event))
+              ? Number(String(input.event).replace(/^#/, ' '))
+              : null
         check(
           k === 'page'
             ? d.kind !== 'diary' &&
-                w.recent.some((r) => r.id === input.event && r.site)
+                w.recent.some((r) => r.id === event && r.site)
             : ['write', 'invention', 'music', 'art', 'code'].includes(kind) &&
                 !works.includes(d.kind),
           'page_type',
@@ -233,8 +253,8 @@ export async function perform(raw, w, db, send) {
         const v = validate(
           {
             action: kind,
-            title: input.title,
-            content: input.content,
+            title,
+            content,
             share: input.share,
             done: input.done,
             project: input.project,
@@ -261,10 +281,14 @@ export async function perform(raw, w, db, send) {
           done: v.done,
           project: v.project,
           refs: [],
-          ...(k === 'page' ? { event: input.event } : {}),
+          ...(k === 'page' ? { event, contextual: input.event == null } : {}),
         })
-      } catch {
+      } catch (err) {
         d.pageError = 'invalid_' + k
+        d.notebookReason = fault(err)
+        // Keep bounded rejected drafts privately for recall. Never project them as work.
+        if (bytes(JSON.stringify(input)) < 4200)
+          (d.rejectedDrafts ??= {})[k] = input
       }
     }
     if (pages.length) d.pages = pages
