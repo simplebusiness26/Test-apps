@@ -1,0 +1,21 @@
+name = "genesis-one"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[vars]
+INFERENCE_ENABLED = "0"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "ONE"
+class_name = "One"
+
+[[migrations]]
+tag = "one-v1"
+new_sqlite_classes = ["One"]
+
+# Commission from a trusted internal call or one-time scheduled event only.
+# Do not enable inference until Workers Free entitlement and shared usage are verified.
