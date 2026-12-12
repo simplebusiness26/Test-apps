@@ -1,4 +1,6 @@
-# Genesis Glade commissioning log
+# Original single-resident commissioning log
+
+Historical snapshot. The [paired release](PAIRED-VERIFICATION.md) supersedes the operating limits and handover status below.
 
 12 December 2026 · All times UTC. [World](https://genesis-glade.ai-seo.workers.dev/) · [Build](https://genesis-glade.ai-seo.workers.dev/health) · [Public life](https://genesis-glade.ai-seo.workers.dev/api/history) · [Recent inference receipts](https://genesis-glade.ai-seo.workers.dev/api/world)
 
