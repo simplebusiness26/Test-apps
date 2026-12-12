@@ -1,9 +1,6 @@
 export const GEMMA='@cf/google/gemma-4-26b-a4b-it';
 export const BACKUP='@cf/qwen/qwen3-30b-a3b-fp8';
 export const MAX_BYTES=3400, MAX_OUTPUT=448;
-export const DAILY_CALLS=76, DAILY_RESERVE=4000;
-// One UTF-8 byte per input token plus template overhead is deliberately conservative.
-export const RESERVATION=52;
 const shape=(value)=>value===null?'null':Array.isArray(value)?'array':typeof value;
 const fault=(stage,code,details={})=>Object.assign(new Error(code),{stage,code,details});
 export function failure(e){

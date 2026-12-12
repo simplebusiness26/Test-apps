@@ -40,3 +40,17 @@ test('Quota pauses to midnight, rather than trying other models',async()=>{
  let calls=0;const h=harness(async()=>{calls++;throw Error('Daily neuron quota exceeded');});
  await h.obj.alarm();await h.obj.alarm();assert.equal(calls,1);assert.equal(new Date(h.wake).getUTCHours(),0);
 });
+
+import {ceiling,settled,remaining,interval,midnight,ONE_NEURONS} from './budget.mjs';
+import {GEMMA} from './inference.mjs';
+test('Provider usage controls cadence; missing usage is charged at reservation',()=>{
+ const now=Date.parse('2026-12-12T06:00:00Z'),day='2026-12-12',hold=ceiling(GEMMA,1700);
+ const cost=settled(GEMMA,{prompt_tokens:670,completion_tokens:130,total_tokens:800},hold);
+ assert.equal(cost.source,'provider_tokens');
+ assert.ok(cost.neurons<hold);
+ assert.equal(settled(GEMMA,{prompt_tokens:670},hold).neurons,hold);
+ assert.ok(interval({used:500,avg:cost.neurons},null,now,hold)<interval({used:500,avg:hold},null,now,hold));
+ assert.equal(remaining({used:800},{day,at:now,used:4800,oneUsed:800},now),200);
+ assert.equal(remaining({used:800},{day,at:now-1000000,used:4800},now),ONE_NEURONS-800);
+ assert.equal(interval({used:ONE_NEURONS-1,avg:10},null,now,hold),midnight(now)-now+10000);
+});
