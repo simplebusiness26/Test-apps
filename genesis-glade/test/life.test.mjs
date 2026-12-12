@@ -108,8 +108,8 @@ test('validated activities and private records', async () => {
 test('public search refuses URLs and sends only topic to trusted endpoint', async () => {
   await assert.rejects(() => research('http://localhost/'))
   const result = await research('pine', async (url, opts) => {
-    assert.equal(url.hostname, 'en.wikipedia.org')
-    assert.equal(opts.redirect, 'error')
+    assert.equal(new URL(url).hostname, 'en.wikipedia.org')
+    assert.equal(opts.redirect, 'manual')
     return Response.json({
       query: {
         pages: [{ ns: 0, title: 'Pine', pageid: 5, extract: 'data only' }],

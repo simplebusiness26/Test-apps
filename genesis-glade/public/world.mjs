@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { places, weather } from '../src/places.mjs'
+import { sunflowers, weather } from '../src/places.mjs'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 const pi = Math.PI,
   tau = pi * 2
@@ -450,10 +450,7 @@ export function makeWorld(scene) {
       )
     else flower(x, z, 0.52 + random() * 0.76, pick(palette))
   }
-  for (let i = 0; i < 8; i++) {
-    const side = i % 2 ? 1 : -1,
-      x = side * (1.36 + 0.47 * Math.floor(i / 2)),
-      z = -1.09 + Math.sin(i * 2) * 0.39
+  for (const [x, z] of sunflowers) {
     flower(x, z, 1.42 + random() * 0.85, '#ffc531')
   }
   // Five connected open-front rooms with a timber roof and hanging bulbs.

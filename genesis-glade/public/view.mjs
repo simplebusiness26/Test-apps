@@ -301,7 +301,7 @@ export function viewer(canvas, inspect) {
     const fixed = lastCam.elements.every(
       (n, i) => Math.abs(n - camera.matrixWorld.elements[i]) < 0.0005,
     )
-    if (lowPower && fixed && !walking && mode !== 'Cinema' && !shot) {
+    if ((lowPower || shot) && fixed && !walking && mode !== 'Cinema') {
       renderer.getDrawingBufferSize(pixels)
       const original = scene.background
       if (

@@ -68,3 +68,48 @@ export const position = (state, site) =>
 export function stations(state) {
   return [...Object.keys(places), ...state.objects.map((o) => o.site)]
 }
+
+// The renderer and the model read the same garden coordinates. These describe the
+// environment, never the inhabitant's interpretation, feelings or intentions.
+export const sunflowers = Array.from({ length: 8 }, (_, i) => [
+  (i % 2 ? 1 : -1) * (1.36 + 0.47 * Math.floor(i / 2)),
+  -1.09 + Math.sin(i * 2) * 0.39,
+])
+export const equipment = {
+  garden:
+    'Yellow flowers with five petals, mixed low flowers, clay pots, paths and fruit trees',
+  home: 'Sofa, cushions, terracotta rug, window and potted plant',
+  bedroom: 'Bed, green striped quilt, pillow, lantern',
+  studio: 'Easel, canvas, five paint pots and a wooden worktable',
+  lab: 'Monitor, keyboard and a numeric interpreter',
+  library: 'Shelves, books, writing table and public article search',
+  music: 'Keyboard and a timber pavilion',
+  lake: 'Nine planks form a jetty. Lily pads, reeds, glints and stones surround the water',
+  forest: 'A grove of broadleaf and conifer trees',
+  meadow: 'Bench and lantern overlooking the water',
+}
+export function sense(w, now) {
+  const at = position(w, w.site)
+  return {
+    at,
+    local: equipment[w.site] || w.objects.find((x) => x.site === w.site)?.kind,
+    daylight:
+      Math.round(
+        Math.max(0, Math.sin(((((now / 3600000) % 24) - 6) * Math.PI) / 12)) *
+          100,
+      ) / 100,
+    ...(w.site === 'garden'
+      ? {
+          tallYellowFlowerXZ: sunflowers.map((p) =>
+            p.map((x) => +x.toFixed(2)),
+          ),
+        }
+      : {}),
+    nearby: Object.entries(places)
+      .filter(([k]) => k !== w.site)
+      .map(([k, v]) => [k, +Math.hypot(at[0] - v[0], at[1] - v[1]).toFixed(1)])
+      .sort((a, b) => a[1] - b[1])
+      .slice(0, 3),
+    additions: w.objects.slice(-5).map((o) => [o.site, o.kind]),
+  }
+}

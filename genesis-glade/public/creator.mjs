@@ -100,7 +100,7 @@ export function creator({ body, node, button, open, download, when }) {
       node(
         'p',
         w.count +
-          ' decisions · ' +
+          (w.count === 1 ? ' decision · ' : ' decisions · ') +
           w.calls +
           ' calls\n' +
           w.budget.used.toFixed(2) +
@@ -169,6 +169,29 @@ export function creator({ body, node, button, open, download, when }) {
           'subtle',
         ),
       )
+    body.append(
+      button(
+        'Test research and calculator',
+        async (e) => {
+          e.currentTarget.disabled = true
+          try {
+            const d = await call('diagnostics')
+            note.textContent =
+              'Numeric test · ' +
+              d.test.output[0] +
+              ' · Research · ' +
+              (d.source.error ||
+                d.source
+                  .map((x) => x.title + ' (' + x.characters + ' characters)')
+                  .join(', '))
+          } catch (error) {
+            note.textContent = error.message
+          }
+          note.scrollIntoView({ block: 'center' })
+        },
+        'subtle',
+      ),
+    )
     const pending = s.requests.filter((x) => x.status === 'pending')
     body.append(node('h3', 'Requests · ' + pending.length))
     for (const item of pending) {

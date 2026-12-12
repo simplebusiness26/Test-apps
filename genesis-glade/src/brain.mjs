@@ -1,4 +1,4 @@
-import { stations, weather, tools as extensionKinds } from './places.mjs'
+import { sense, stations, weather, tools as extensionKinds } from './places.mjs'
 import { validate, calculate, research, check, str } from './tools.mjs'
 export const model = '@cf/google/gemma-4-26b-a4b-it'
 export const day = (t) => new Date(t).toISOString().slice(0, 10)
@@ -40,6 +40,7 @@ research: topic (2-72 letters and spaces, public Wikipedia). recall: ref (prior 
 Keep the whole reply under 480 tokens. Use only keys needed.`
   const snap = {
     time: new Date(now).toISOString(),
+    surroundings: sense(w, now),
     weather: weather(now),
     site: w.site,
     name: w.name,
@@ -126,7 +127,7 @@ export function fault(e) {
   if (/quota|neuron|3036|billing|5035|daily limit/i.test(m)) return 'quota'
   if (/5028|deprecated/i.test(m)) return 'model_unavailable'
   if (e instanceof SyntaxError) return 'invalid_json'
-  return /^(action_shape|ambiguous|bad_envelope|invalid|missing_text|decision|name|goal|unknown_action|unknown_site|title|text|art_format|shape|range|hex_colour|model_format|solid|music_format|note|look|accessory|empty_look|source_unavailable|article_limit|topic_only|no_result|unknown_ref|refs|no_work|object|unknown_object|empty_decision|program_size|program_limit|parenthesis|function|unknown_symbol|nonfinite|assert_format|assignment|program_format|need_print_or_assert|expand_land|plot_taken|request_limit)$/.test(
+  return /^(action_shape|ambiguous|bad_envelope|invalid|missing_text|decision|name|goal|unknown_action|unknown_site|title|text|art_format|shape|range|hex_colour|model_format|solid|music_format|note|look|accessory|empty_look|source_redirect|research_transport|research_timeout|source_unavailable|article_limit|topic_only|no_result|unknown_ref|refs|no_work|object|unknown_object|empty_decision|program_size|program_limit|parenthesis|function|unknown_symbol|nonfinite|assert_format|assignment|program_format|need_print_or_assert|expand_land|plot_taken|request_limit)$/.test(
     m,
   )
     ? m

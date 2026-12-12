@@ -13,7 +13,7 @@ import {
   perform,
   bytes,
 } from './brain.mjs'
-import { check } from './tools.mjs'
+import { check, research, calculate, actions } from './tools.mjs'
 import { modules } from './places.mjs'
 import { web } from './web.mjs'
 const headers = {
@@ -183,6 +183,21 @@ export class Inhabitant {
     }
     if (p === '/owner') {
       const b = await req.json()
+      if (b.op === 'diagnostics') {
+        const test = calculate('let a=2^5; assert a==32; print a')
+        let source
+        try {
+          const pages = await research('Geometry')
+          source = pages.map((x) => ({
+            title: x.title,
+            characters: x.excerpt.length,
+            url: x.url,
+          }))
+        } catch (e) {
+          source = { error: fault(e) }
+        }
+        return json({ test, source })
+      }
       if (b.op === 'status')
         return json({
           world: publicView(w, now),
@@ -320,7 +335,11 @@ export class Inhabitant {
       await this.sync()
       return
     }
-    let usage, decision, issue
+    let usage,
+      decision,
+      issue,
+      stage = 'inference',
+      attempted = null
     try {
       const body = await env.AI.run(model, {
         messages: job.messages,
@@ -329,7 +348,11 @@ export class Inhabitant {
         chat_template_kwargs: { enable_thinking: false },
       })
       usage = body?.usage
-      decision = await perform(decode(body), job.w, db)
+      stage = 'decode'
+      const decoded = decode(body)
+      stage = 'tool'
+      if (actions.includes(decoded.action)) attempted = decoded.action
+      decision = await perform(decoded, job.w, db)
     } catch (e) {
       issue = fault(e)
     }
@@ -376,6 +399,8 @@ export class Inhabitant {
         w.errors++
         w.issue = err
         audit.error = err
+        audit.stage = stage
+        if (attempted) audit.attempted = attempted
         w.due =
           err === 'quota' || b.used + job.hold > b.cap
             ? reset(at)

@@ -198,14 +198,22 @@ export async function research(term, send = fetch) {
     format: 'json',
     formatversion: 2,
   })
-  const res = await send(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(6500),
-    headers: {
-      'User-Agent':
-        'GenesisGlade/1.0 (https://genesis-glade.ai-seo.workers.dev/; educational research)',
-    },
-  })
+  let res
+  try {
+    res = await send(url.toString(), {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(6500),
+      headers: {
+        'User-Agent':
+          'GenesisGlade/1.0 (https://genesis-glade.ai-seo.workers.dev/; educational research)',
+      },
+    })
+  } catch (e) {
+    throw Error(
+      e.name === 'TimeoutError' ? 'research_timeout' : 'research_transport',
+    )
+  }
+  check(res.status < 300 || res.status >= 400, 'source_redirect')
   check(
     res.ok && res.headers.get('content-type')?.includes('json'),
     'source_unavailable',
