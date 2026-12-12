@@ -23,10 +23,17 @@ export function parse(body,legacy=false){
   const s=raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
   try{raw=JSON.parse(s)}catch{throw fault('decode','invalid_json',fields);}
  }
- if(!raw||Array.isArray(raw)||typeof raw!=='object'||Object.keys(raw).some(k=>!keys.includes(k))||
-    typeof raw.action!=='string'||keys.some(k=>raw[k]!==undefined&&typeof raw[k]!=='string'))
-   throw fault('validate','invalid_decision_schema',fields);
- return raw;
+ if(!raw||Array.isArray(raw)||typeof raw!=='object'||typeof raw.action!=='string')
+  throw fault('validate','invalid_decision_schema',fields);
+ const forbidden=new Set(['tool','tools','tool_calls','code','command','script','url','endpoint','arguments']);
+ if(Object.keys(raw).some(k=>forbidden.has(k.toLowerCase())))throw fault('validate','non_world_operation',fields);
+ const picked={action:raw.action.trim().toLowerCase()};
+ for(const k of keys.slice(1)){
+  if(raw[k]===undefined||raw[k]===null)continue;
+  if(typeof raw[k]!=='string')throw fault('validate','invalid_optional_field',{...fields,field:k,fieldType:shape(raw[k])});
+  picked[k]=(k==='target'?raw[k].trim().toLowerCase():raw[k]);
+ }
+ return picked;
 }
 export async function fingerprint(value){
  if(!value)return null;
@@ -38,9 +45,8 @@ export async function infer(ai,job){
  const args=job.legacy?{messages:job.messages,max_completion_tokens:384,temperature:0.7,response_format:{type:'json_object'}}:
  {messages:job.messages,max_tokens:MAX_OUTPUT,temperature:0.65,chat_template_kwargs:{enable_thinking:false}};
  const body=await ai.run(job.model,args);
- const decision=parse(body,job.legacy);
  const u=body.usage??{};
  const usage={};
  for(const k of ['prompt_tokens','completion_tokens','total_tokens'])if(Number.isInteger(u[k])&&u[k]>=0)usage[k]=u[k];
- return {decision,usage};
+ try{return {decision:parse(body,job.legacy),usage};}catch(e){return {issue:failure(e),usage};}
 }
