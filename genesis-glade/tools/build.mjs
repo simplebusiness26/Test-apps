@@ -1,0 +1,10 @@
+import {build} from 'esbuild'
+import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs'
+mkdirSync('dist',{recursive:true})
+const base={bundle:true,format:'esm',target:'es2022',minify:true,legalComments:'inline'}
+if(existsSync('public/main.mjs')){
+ const {outputFiles}=await build({...base,entryPoints:['public/main.mjs'],write:false})
+ const files={'/glade.js':[outputFiles[0].text,'text/javascript'],'/glade.css':[readFileSync('public/style.css','utf8'),'text/css'],'/':[readFileSync('public/index.html','utf8'),'text/html; charset=utf-8']}
+ writeFileSync('src/web.mjs','const files='+JSON.stringify(files)+';export function web(p){return files[p==="/creator"?"/":p]}')
+}
+await build({...base,entryPoints:['src/worker.mjs'],outfile:'dist/worker.mjs'})

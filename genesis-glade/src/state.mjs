@@ -1,0 +1,81 @@
+import {day,model,key} from './brain.mjs'
+import {check,install,works,str} from './tools.mjs'
+import {position,modules,weather} from './places.mjs'
+export const schema=2
+export function birth(now,cap){
+ return {schema,id:crypto.randomUUID(),born:now,seq:0,calls:0,count:0,errors:0,budget:{day:day(now),used:0,cap,avg:12},name:'',identity:'',goal:'',memory:'',look:{},site:'garden',tools:[],requests:[],projects:[],objects:[],land:0,recent:[],audit:[],due:now+3000,issue:null,paused:false}
+}
+export function migrate(original){
+ const w=structuredClone(original)
+ check(w.id&&Number.isFinite(w.born)&&Number.isSafeInteger(w.seq),'bad_state')
+ if(w.schema===1){w.land??=0;w.tools??=[];w.schema=2}
+ check(w.schema===schema,'incompatible_schema')
+ return w
+}
+export function publicView(w,at){
+ const {id,born,seq,calls,count,budget,name,identity,goal,look,site,objects,land,activity,audit,due,paused,issue,schema}=w
+ return {id,born,seq,calls,count,budget,name,identity,goal,look,site,objects,land,activity,audit,due,paused,issue,schema,weather:weather(at),serverTime:at}
+}
+export function enact(w,d,now){
+ const id=w.seq+1,from=w.site,kind=d.kind
+ const shared=d.share&&(kind==='diary'||works.includes(kind))
+ const p={id,at:now,kind:kind==='diary'&&!shared?'reflection':kind,from,site:d.site}
+ if(!w.name||w.name!==d.name||w.identity!==d.identity)Object.assign(p,{name:d.name,identity:d.identity})
+ if(w.goal!==d.goal)p.goal=d.goal
+ if(d.preference)w.preference=d.preference
+ if(d.relationship)w.relationship=d.relationship
+ w.reading=''
+ let result=''
+ if(kind==='style'){Object.assign(w.look,d.content);p.look={...w.look}}
+ if(kind==='place')install(w,d.content,id)
+ if(kind==='move_object'){
+  const i=w.objects.findIndex(o=>o.site===d.content),old=w.objects[i];check(old&&old.site!==w.site&&d.site!==old.site,'unknown_object')
+  install(w,old.kind,id);const next=w.objects.pop();old.at=next.at
+ }
+ if(kind==='model'&&d.share){
+  check(w.objects.length<64,'expand_land')
+  const prev=d.project&&w.objects.find(o=>o.kind==='model'&&o.project===d.project)
+  if(prev){prev.parts=d.content;prev.work=id}
+  else {install(w,'lantern',id);Object.assign(w.objects.at(-1),{kind:'model',work:id,parts:d.content,project:d.project})}
+ }
+ if(kind==='research'){w.reading=d.articles.map(a=>a.title+' — '+a.excerpt).join('\n');result=d.articles[0].title;p.sources=d.articles.map(({title,url})=>({title,url}))}
+ if(kind==='recall')w.reading=d.recalled
+ if(kind==='request'){
+  check(w.requests.filter(r=>r.status==='pending').length<40,'request_limit')
+  w.requests=w.requests.filter(r=>r.status==='pending'||r.id>w.seq-40)
+  w.requests.push({id,title:d.title,reason:d.content.slice(0,420),status:'pending',by:'inhabitant'})
+ }
+ if(kind==='code')result=d.content.output.join(', ').slice(0,160)
+ if(works.includes(kind)&&d.project){
+  w.projects=w.projects.filter(x=>x.project!==d.project).slice(-15)
+  if(!d.done)w.projects.push({project:d.project,last:id})
+ }
+ if(shared)p.work={title:d.title,content:d.content,refs:d.refs,project:d.project,done:d.done,tool:d.tool}
+ const start=position(w,from),end=position(w,d.site)
+ const distance=Math.hypot(start[0]-end[0],start[1]-end[1])
+ p.travel=Math.round(1000*distance/(kind==='run'?2.2:.92))
+ p.activity={kind:p.kind,from,site:d.site,start:now,travel:p.travel,id,title:shared?d.title:'',work:shared?kind:null}
+ if(shared&&kind==='art')p.activity.painting=d.content
+ Object.assign(w,{name:d.name,identity:d.identity,goal:d.goal,memory:d.memory,site:d.site,activity:p.activity,count:w.count+1,issue:null,errors:0})
+ w.recent=[...w.recent.slice(-7),{id,kind,site:d.site,title:d.title,result:result||'saved'}]
+ return p
+}
+export function propose(w,body){
+ const id=w.seq+1
+ if(body.op==='request'){
+  const title=str(body.text,160);check(title&&w.requests.length<65,'request_limit')
+  const suggested=modules.find(m=>title.toLowerCase().includes(m))
+  w.requests.push({id,title,by:'creator',status:'pending',suggested});return {type:'requested',id,title}
+ }
+ if(body.op==='install'){install(w,body.module,id,body.at);return {type:'installed',module:body.module}}
+ if(body.op==='resolve'){
+  const r=w.requests.find(x=>x.id===body.id&&x.status==='pending');check(r,'missing')
+  if(body.approve===true){install(w,body.module,id);r.status='approved';r.module=body.module}
+  else{check(body.approve===false,'missing');r.status='declined'}
+  w.recent=[...w.recent.slice(-7),{id,kind:'request outcome',result:r.title+' '+r.status+' '+(r.module||'')}]
+  return {type:'resolved',request:r.id,status:r.status,module:r.module}
+ }
+ if(body.op==='pause'||body.op==='resume'){w.paused=body.op==='pause';return {type:body.op}}
+ if(body.op==='checkpoint')return {type:'checkpoint'}
+ throw Error('invalid')
+}
