@@ -76,7 +76,13 @@ export function motion(tracks, parts) {
 }
 export const pdfSample =
   'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf'
-export async function readPDF(target, ai, offset = 0, send = fetch) {
+export async function readPDF(
+  target,
+  ai,
+  offset = 0,
+  send = fetch,
+  diagnostic = {},
+) {
   const url = safe(target)
   check(
     url &&
@@ -85,7 +91,9 @@ export async function readPDF(target, ai, offset = 0, send = fetch) {
     'blocked_site',
   )
   check(Number.isSafeInteger(offset) && offset >= 0 && offset < 500000, 'range')
+  diagnostic.stage = 'binding'
   check(ai?.toMarkdown, 'source_unavailable')
+  diagnostic.stage = 'download'
   const res = await send(url, {
     redirect: 'manual',
     signal: AbortSignal.timeout(12000),
@@ -96,7 +104,7 @@ export async function readPDF(target, ai, offset = 0, send = fetch) {
     },
   })
   check(
-    res.ok &&
+    ((diagnostic.status = res.status), res.ok) &&
       res.body &&
       /^application\/pdf\b/i.test(res.headers.get('content-type')),
     'source_unavailable',
@@ -117,10 +125,10 @@ export async function readPDF(target, ai, offset = 0, send = fetch) {
   }
   const blob = new Blob(parts, { type: 'application/pdf' })
   check((await blob.slice(0, 5).text()) === '%PDF-', 'source_unavailable')
-  const result = await ai.toMarkdown(
-    { name: 'paper.pdf', blob },
-    { conversionOptions: { pdf: { metadata: false } } },
-  )
+  diagnostic.stage = 'conversion'
+  const raw = await ai.toMarkdown([{ name: 'paper.pdf', blob }])
+  const result = Array.isArray(raw) ? raw[0] : raw
+  diagnostic.stage = 'text'
   check(
     result?.format !== 'error' && typeof result?.data === 'string',
     'source_unavailable',

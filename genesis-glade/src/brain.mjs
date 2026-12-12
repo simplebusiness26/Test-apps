@@ -71,12 +71,14 @@ ${instructions(w)}
 Visit options: engine basic (default), kitesurf (lightweight browser beta) or chromium (fuller browser). Both render one page, budget limited, no logins. Prior reading is reused unless repeatReason is given. Research topics and source titles are public. Never put personal data in searches. Research notes: action note, topic, finding in your own words based on prior evidence, related:[earlier research IDs], optional gap and project. Reuse evidence via lookup or recall.
 ${w.comparison ? 'The creator asks for your own public assessment. Add browserOpinion:{"choice":"kitesurf" or "chromium" or "both" or "undecided","why":"a brief explanation in your own words"}. Judge only the supplied two trial results from the same page. elapsed is measured milliseconds, used is reported browser ms if available. You did not personally run the tests. You can decline. Continue choosing your own action independently.' : ''}
 ${w.name ? 'If stuck, check past failures and unmet steps. A failed search is not evidence that nothing exists. You may simplify the query, use another service, test a hypothesis, save a small working draft, request help or leave the problem. No requirement to produce or publish. Lab accepts real JavaScript via develop or a code piece. Recovered works are your previously rejected source re-run unchanged by the owner. Use ref to revise. For visit use engine pdf with a public PDF or arxiv.org/pdf/ID and optional offset in characters. Each extract is saved. For model, optional motion is [[partIndexFromZero,axis x/y/z,secondsPerCycle 1..60,angleDegrees -360..360]]. Music accepts optional voice sine/triangle/sawtooth/square.' : ''}
+${w.errors ? 'Last rejection: ' + (w.audit.at(-1)?.error || w.issue) + '. Diary needs content as a single public text string. For develop use content:{"main.js":"...actual JavaScript...","test.js":"...assertions..."}. No HTML files, package manifests or imports. If editing a valid build include ref. For a rejected develop draft try recall with its event ID. You may also change approach.' : ''}
 Keep the whole reply under 560 tokens. Use only keys needed.`
   const snap = {
     trialResults: w.comparison,
     recoveredWorks: w.recovered?.slice(-3),
     recentFailedSearches: w.failedQueries,
     failedInARow: w.errors,
+    lastFailureId: w.errors ? w.audit.at(-1)?.id : undefined,
     previousBrowserView: w.browserOpinion,
     privateNotebook: w.studies,
     approvedLibraries: w.libraries,
@@ -159,6 +161,20 @@ export function decode(body) {
       'site',
       'title',
       'content',
+      'files',
+      'entry',
+      'text',
+      'page',
+      'fork',
+      'libraryRef',
+      'datasetRef',
+      'file',
+      'engine',
+      'url',
+      'offset',
+      'service',
+      'link',
+      'repeatReason',
       'topic',
       'project',
       'minutes',
@@ -317,6 +333,7 @@ export async function perform(raw, w, db, send) {
   if (d.kind === 'recall') {
     const row = await db.get(key(d.content))
     const record =
+      (row?.rejectedCode != null ? { content: row.rejectedCode } : null) ||
       row?.recovered ||
       row?.decision?.pages?.find((p) => raw.file && p.kind === 'develop') ||
       row?.decision

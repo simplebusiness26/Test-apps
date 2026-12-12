@@ -134,3 +134,80 @@ test('bounded model motion, shared meadow scene data and reassessment across loc
   const s = prompt(w, 2).messages[0].content
   assert(s.includes('What changed') && s.includes('previous query'))
 })
+import { decode } from '../src/brain.mjs'
+import { relatedTerms, investigate } from '../src/study.mjs'
+test('untitled diary keeps exact authored words and validates privacy', async () => {
+  const w = birth(1, 5000)
+  const d = await perform(
+    { ...base, action: 'diary', content: 'One two three four five six seven' },
+    w,
+    {},
+  )
+  assert.equal(d.title, 'One two three four five six')
+  assert.equal(d.share, true)
+  assert.equal(d.content, 'One two three four five six seven')
+  assert.throws(
+    () => enact(w, { ...d, content: 'password=abc123' }, 100),
+    /text/,
+  )
+})
+test('nested file maps, file lists and single programs reach isolated guest; paths still checked', async () => {
+  globalThis.GLADE_ENGINE = wasm
+  const w = birth(1, 5000)
+  for (const files of [
+    { 'main.js': 'print(8)' },
+    [{ name: 'main.js', content: 'print(8)' }],
+    { files: { 'main.js': 'print(8)' } },
+    'print(8)',
+  ]) {
+    const d = await perform(
+      decode({
+        response: { ...base, action: { type: 'develop', params: { files } } },
+      }),
+      w,
+      {},
+    )
+    assert.deepEqual(d.content.result.logs, ['8'])
+  }
+  await assert.rejects(
+    perform(
+      { ...base, action: 'develop', files: { '../main.js': 'print(1)' } },
+      w,
+      {},
+    ),
+    /program_format/,
+  )
+  assert.equal(
+    (
+      await perform(
+        { ...base, action: 'recall', ref: 1 },
+        { ...w, seq: 1 },
+        { get: async () => ({ rejectedCode: 'abc' }) },
+      )
+    ).recalled,
+    '"abc"',
+  )
+})
+test('related terms expand discovery without equating distinct evidence', async () => {
+  assert(relatedTerms('Fibonacci spirals').includes('golden'))
+  assert(relatedTerms('leaf arrangement').includes('phyllotaxis'))
+  const a = { title: 'Example', url: 'https://www.w3.org/', excerpt: 'same' }
+  const d = { kind: 'research', content: 'Example' }
+  await investigate(
+    d,
+    { repeatReason: 'check revisions' },
+    {},
+    {
+      get: async (k) =>
+        k.startsWith('src1:')
+          ? 1
+          : k === key(1)
+            ? { decision: { articles: [a] } }
+            : null,
+    },
+    key,
+    async () => [a],
+  )
+  assert.equal(d.study.mode, 'verification requested')
+  assert.equal(d.study.changedSinceFirst, false)
+})

@@ -226,7 +226,7 @@ export async function extraTool(d, raw, w, db, send, key) {
       }
       check(plain(base), 'unknown_ref')
     }
-    let patch = raw.content
+    let patch = filePatch(raw)
     if (raw.datasetRef != null) {
       check(
         Number.isSafeInteger(raw.datasetRef) && raw.datasetRef > 0,
@@ -348,4 +348,38 @@ export function learn(w, d, p) {
       ]
     if (p.work) p.work.parent = d.parent
   }
+}
+
+export function filePatch(raw) {
+  check(raw.content == null || raw.files == null, 'ambiguous')
+  let p = raw.content ?? raw.files
+  if (typeof p === 'string') {
+    let source = p
+      .trim()
+      .replace(/^```(?:javascript|js|json)?\s*|\s*```$/gi, '')
+    if (source.startsWith('{')) {
+      try {
+        p = JSON.parse(source)
+      } catch {
+        p = { 'main.js': source }
+      }
+    } else p = { 'main.js': source }
+  }
+  if (plain(p) && Object.keys(p).length === 1 && Object.hasOwn(p, 'files'))
+    p = p.files
+  if (Array.isArray(p)) {
+    let entries = p.map((x) => {
+      check(plain(x), 'program_format')
+      let path = x.path ?? x.name
+      check(
+        typeof path === 'string' && Object.hasOwn(x, 'content'),
+        'program_format',
+      )
+      return [path, x.content]
+    })
+    p = Object.fromEntries(entries)
+    check(entries.length === Object.keys(p).length, 'ambiguous')
+  }
+  check(plain(p) && Object.keys(p).length > 0, 'program_format')
+  return p
 }

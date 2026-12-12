@@ -349,7 +349,25 @@ export function validate(d, w) {
   const site = str(d.site, 24) || actionSites[kind] || w.site
   check(stations(w).includes(site), 'unknown_site')
   let content = d.content
-  const title = str(d.title, 72),
+  if (kind === 'diary') {
+    const page = plain(content) ? content : content == null ? d.page : null
+    content =
+      typeof page === 'string'
+        ? page
+        : (page?.content ??
+          page?.entry ??
+          page?.text ??
+          content ??
+          d.entry ??
+          d.text)
+  }
+  const title =
+      str(d.title, 72) ||
+      (kind === 'diary'
+        ? str(content, 3200).split(/\s+/).slice(0, 6).join(' ').slice(0, 72)
+        : kind === 'develop'
+          ? str(d.project, 60) || 'main.js'
+          : ''),
     project = str(d.project, 60)
   if (works.includes(kind) || ['diary', 'request'].includes(kind))
     check(title, 'title')

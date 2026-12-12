@@ -419,15 +419,23 @@ export class Inhabitant {
         return json({ test, source })
       }
       if (b.op === 'pdfCheck') {
+        const diagnostic = {}
         try {
-          const [a] = await readPDF(pdfSample, this.env.AI)
+          const target =
+            b.sample === 'paper'
+              ? 'https://arxiv.org/pdf/1706.03762'
+              : b.sample === 'rfc'
+                ? 'https://www.rfc-editor.org/rfc/rfc9110.pdf'
+                : pdfSample
+          const [a] = await readPDF(target, this.env.AI, 0, fetch, diagnostic)
           return json({
+            diagnostic,
             url: a.url,
             length: a.document.length,
             sample: a.excerpt.slice(0, 60),
           })
         } catch (e) {
-          return json({ error: fault(e) })
+          return json({ diagnostic, error: fault(e) })
         }
       }
       if (b.op === 'recoverCode') {
@@ -841,6 +849,7 @@ export class Inhabitant {
       issue,
       stage = 'inference',
       attempted = null,
+      rejectedCode,
       queryInfo
     try {
       const body = await env.AI.run(model, {
@@ -854,6 +863,11 @@ export class Inhabitant {
       const decoded = decode(body)
       stage = 'tool'
       if (actions.includes(decoded.action)) attempted = decoded.action
+      if (attempted === 'develop') {
+        const source = decoded.content ?? decoded.files
+        if (source != null && JSON.stringify(source).length <= 8500)
+          rejectedCode = source
+      }
       if (['research', 'search', 'visit'].includes(attempted)) {
         const query = decoded.topic || decoded.url || decoded.content
         queryInfo = {
@@ -961,6 +975,7 @@ export class Inhabitant {
         type: published ? 'decision' : 'failure',
         at,
         decision: published ? decision : null,
+        rejectedCode: !published ? rejectedCode : undefined,
         failedQuery: !published ? queryInfo : undefined,
         audit,
         public: published ?? null,

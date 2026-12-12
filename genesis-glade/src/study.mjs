@@ -13,6 +13,21 @@ const words = (s) => [
       .filter((t) => t.length > 3 && t.length < 36),
   ),
 ]
+// Expand retrieval only. Similar topics are not proof of identical evidence.
+const concepts = [
+  ['phyllotaxis', 'phyllotaxy', 'leaf arrangement', 'primordia'],
+  ['golden spiral', 'fibonacci spiral', 'golden spirals', 'fibonacci spirals'],
+  ['golden ratio', 'divine proportion', 'golden mean'],
+  ['sunflower', 'sunflowers'],
+]
+export function relatedTerms(q) {
+  const text = ' ' + norm(q) + ' '
+  const direct = words(q)
+  const extra = concepts
+    .filter((group) => group.some((x) => text.includes(' ' + x + ' ')))
+    .flatMap((group) => words(group.join(' ')))
+  return [...new Set([...direct.slice(0, 6), ...extra, ...direct])].slice(0, 12)
+}
 const pad = (n) => String(n).padStart(10, '0')
 const link = (s) => String(s).split('#')[0].replace(/\/$/, '').slice(0, 380)
 const query = (service, topic) =>
@@ -108,6 +123,28 @@ export async function investigate(d, raw, w, db, key, run) {
   for (const a of d.articles)
     if (!(await db.get?.('src1:' + link(a.url)))) seen.add(link(a.url))
   d.study.newSources = seen.size
+  d.study.mode = d.study.cached
+    ? 'retrieval'
+    : seen.size
+      ? 'new sources'
+      : d.study.reason
+        ? 'verification requested'
+        : 'same sources'
+  if (!seen.size && !d.study.cached) {
+    let changed = false,
+      comparable = true
+    for (const a of d.articles) {
+      const first = await db.get?.('src1:' + link(a.url))
+      const old =
+        first &&
+        (await db.get(key(first)))?.decision?.articles?.find(
+          (x) => link(x.url) === link(a.url),
+        )
+      if (!old?.excerpt || !a.excerpt) comparable = false
+      else if (norm(old.excerpt) !== norm(a.excerpt)) changed = true
+    }
+    if (comparable) d.study.changedSinceFirst = changed
+  }
 }
 export async function indexEvent(tx, { id, at, decision: d }) {
   if (!d) return
@@ -152,6 +189,8 @@ export async function indexEvent(tx, { id, at, decision: d }) {
     gap: d.gap,
     questions: d.intent?.questions,
     cached: d.study?.cached,
+    mode: d.study?.mode,
+    changedSinceFirst: d.study?.changedSinceFirst,
     reason: d.study?.reason,
     document: d.articles?.[0]?.document,
     excerpt: d.articles?.[0]?.excerpt?.slice(0, 180),
@@ -187,9 +226,16 @@ export async function indexEvent(tx, { id, at, decision: d }) {
 export async function retrieve(tx, w, search) {
   const stat = await tx.get('stats1')
   if (!stat) return []
-  const terms = words(
-    search || [w.goal, w.intent?.aim, w.intent?.questions, w.memory].join(' '),
-  ).slice(0, 10)
+  const terms = relatedTerms(
+    search ||
+      [
+        w.failedQueries?.at(-1)?.topic,
+        w.intent?.questions,
+        w.goal,
+        w.intent?.aim,
+        w.memory,
+      ].join(' '),
+  )
   const scores = new Map(search ? [] : [[stat.last, 20]])
   if (!search) {
     const last = await tx.get('note1:' + pad(stat.last))
@@ -209,6 +255,8 @@ export async function retrieve(tx, w, search) {
     out.push({
       id,
       topic: a.topic,
+      mode: a.mode,
+      changedSinceFirst: a.changedSinceFirst,
       times: a.attempt,
       newSources: a.fresh,
       cached: a.cached,
