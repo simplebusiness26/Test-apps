@@ -194,7 +194,8 @@ export function enact(w, d, now) {
     w.reading = d.articles.map((a) => a.title + ' — ' + a.excerpt).join('\n')
     result = d.articles[0].title
   }
-  if (kind === 'recall' || kind === 'lookup') w.reading = d.recalled
+  if (kind === 'recall' || kind === 'lookup')
+    w.reading = d.recalled.slice(0, 2400)
   if (kind === 'request') {
     check(
       w.requests.filter((r) => r.status === 'pending').length < 40,
@@ -210,6 +211,7 @@ export function enact(w, d, now) {
       title: d.title,
       reason: d.content.slice(0, 220),
       category: d.category,
+      toolRef: d.toolRef,
       permissions: d.permissions,
       cost: d.cost,
       benefit: d.benefit,
@@ -310,6 +312,30 @@ export function propose(w, body) {
     const suggested = modules.find((m) => title.toLowerCase().includes(m))
     w.requests.push({ id, title, by: 'creator', status: 'pending', suggested })
     return { type: 'requested', id, title }
+  }
+  if (body.op === 'approveLibrary') {
+    const r = w.requests.find(
+      (x) =>
+        x.id === body.id &&
+        x.status === 'pending' &&
+        x.toolRef === body.ref &&
+        x.category === 'tool',
+    )
+    check(
+      r &&
+        Number.isSafeInteger(r.toolRef) &&
+        r.toolRef > 0 &&
+        (w.libraries || []).length < 12,
+      'missing',
+    )
+    r.status = 'approved'
+    w.libraries = [...new Set([...(w.libraries || []), r.toolRef])]
+    return { type: 'library_approved', ref: r.toolRef, request: r.id }
+  }
+  if (body.op === 'removeLibrary') {
+    check(w.libraries?.includes(body.ref), 'missing')
+    w.libraries = w.libraries.filter((x) => x !== body.ref)
+    return { type: 'library_removed', ref: body.ref }
   }
   if (body.op === 'disable') {
     check(w.tools.includes(body.module), 'missing_tool')

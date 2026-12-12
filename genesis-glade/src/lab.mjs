@@ -124,7 +124,9 @@ export const domains = [
   'developer.chrome.com',
   'www.typescriptlang.org',
   'react.dev',
-  'www.gutenberg.org',
+  'en.wikisource.org',
+  'en.wikibooks.org',
+  'en.wikiversity.org',
   'standardebooks.org',
   'europepmc.org',
   'pmc.ncbi.nlm.nih.gov',
@@ -139,7 +141,6 @@ export const domains = [
   'arxiv.org',
   'www.nasa.gov',
   'science.nasa.gov',
-  'www.gutenberg.org',
   'www.rfc-editor.org',
   'www.britannica.com',
   'www.bbc.com',
@@ -300,16 +301,30 @@ export async function browse(d, send = fetch) {
       send,
     )
     rows = r.items.map((x) => [x.full_name, x.html_url, x.description])
-  } else if (d.service === 'classics') {
-    const r = await read('https://gutendex.com/books/?search=' + term, send)
-    rows = r.results.map((x) => [
+  } else if (['classics', 'textbooks', 'courses'].includes(d.service)) {
+    const host = {
+      classics: 'en.wikisource.org',
+      textbooks: 'en.wikibooks.org',
+      courses: 'en.wikiversity.org',
+    }[d.service]
+    const r = await read(
+      'https://' +
+        host +
+        '/w/api.php?action=query&list=search&srlimit=5&format=json&formatversion=2&srsearch=' +
+        term,
+      send,
+    )
+    rows = r.query.search.map((x) => [
       x.title,
-      'https://www.gutenberg.org/cache/epub/' +
-        x.id +
-        '/pg' +
-        x.id +
-        '-images.html',
-      x.summaries?.[0] || x.subjects.join(', '),
+      'https://' +
+        host +
+        '/wiki/' +
+        x.title
+          .replaceAll(' ', '_')
+          .split('/')
+          .map(encodeURIComponent)
+          .join('/'),
+      x.snippet,
     ])
   } else if (d.service === 'books') {
     const r = await read(

@@ -70,6 +70,7 @@ ${instructions(w)}
 Keep the whole reply under 560 tokens. Use only keys needed.`
   const snap = {
     privateNotebook: w.studies,
+    approvedLibraries: w.libraries,
     correspondence: w.mail?.slice(-3),
     reminders: w.reminders,
     executive: feedback(w, w.peer),
@@ -232,8 +233,49 @@ export async function perform(raw, w, db, send) {
     await investigate(d, raw, w, db, key, () => research(d.content, send))
   if (d.kind === 'lookup') {
     d.topic = str(raw.topic, 80)
-    check(d.topic, 'topic_only')
-    d.recalled = JSON.stringify(await retrieve(db, w, d.topic))
+    if (['library', 'letters', 'files'].includes(raw.scope)) {
+      const before =
+        Number.isSafeInteger(raw.before) && raw.before > 0
+          ? raw.before
+          : undefined
+      if (raw.scope === 'library') {
+        check(w.fetchLibrary, 'unknown_ref')
+        d.recalled = JSON.stringify(await w.fetchLibrary(before))
+      } else {
+        const rows = [
+          ...(
+            await db.list({
+              prefix: 'event:',
+              reverse: true,
+              limit: 12,
+              ...(before ? { end: key(before) } : {}),
+            })
+          ).values(),
+        ]
+        const items = []
+        for (const row of rows) {
+          const x = row.decision
+          if (raw.scope === 'letters') {
+            if (row.type === 'correspondence' || x?.kind === 'letter')
+              items.push([
+                row.id,
+                row.type === 'correspondence' ? 'creator' : 'me',
+                row.text || x.content,
+              ])
+          } else
+            for (const a of [x, ...(x?.pages || [])])
+              if (works.includes(a?.kind) || a?.kind === 'diary')
+                items.push([row.id, a.kind, a.title, a.project])
+        }
+        d.recalled = JSON.stringify({
+          before: rows.length === 12 ? rows.at(-1).id : null,
+          items,
+        })
+      }
+    } else {
+      check(d.topic, 'topic_only')
+      d.recalled = JSON.stringify(await retrieve(db, w, d.topic))
+    }
   }
   if (d.kind === 'code') d.content = calculate(d.content)
   if (d.kind === 'recall') {

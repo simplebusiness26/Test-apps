@@ -380,6 +380,14 @@ export function creator({
     )
     const tools = node('details', null, 'options')
     tools.append(node('summary', 'Manage tools for ' + w.name))
+    for (const ref of s.libraries || [])
+      tools.append(
+        button(
+          'Remove library #' + ref,
+          () => act('removeLibrary', { ref }, 'Removed from future imports.'),
+          'subtle',
+        ),
+      )
     for (const mod of s.tools)
       tools.append(
         button(
@@ -456,7 +464,52 @@ export function creator({
         ),
       )
       if (item.reason) card.append(node('p', item.reason))
-      if (item.category !== 'account') picker(card, item)
+      if (item.toolRef) {
+        const review = button(
+          'Inspect tested library #' + item.toolRef,
+          async () => {
+            try {
+              const data = await call('inspectLibrary', { id: item.id }, s.slot)
+              const view = node('div')
+              view.append(
+                node(
+                  'p',
+                  'Only lib.js becomes available to this resident in isolated JavaScript. No account, network or infrastructure access. Tests are resident-authored.',
+                ),
+              )
+              for (const [path, code] of Object.entries(data.files))
+                view.append(node('small', path), node('pre', code))
+              view.append(
+                node('p', data.result.checks + ' reported checks'),
+                button('Allow sandbox import', () => {
+                  if (
+                    confirm('Allow ' + w.name + ' to reuse this exact lib.js?')
+                  )
+                    act(
+                      'approveLibrary',
+                      { id: item.id, ref: item.toolRef },
+                      'Library available.',
+                    )
+                }),
+              )
+              review.replaceWith(view)
+            } catch (e) {
+              review.textContent = e.message
+            }
+          },
+        )
+        card.append(review)
+      } else if (
+        ![
+          'account',
+          'api',
+          'hosting',
+          'compute',
+          'infrastructure',
+          'storage',
+        ].includes(item.category)
+      )
+        picker(card, item)
       card.append(
         button(
           'Decline',

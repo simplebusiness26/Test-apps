@@ -28,6 +28,8 @@ export async function investigate(d, raw, w, db, key, run) {
               'papers',
               'repos',
               'classics',
+              'textbooks',
+              'courses',
               'docs',
               'books',
               'packages',
@@ -54,6 +56,40 @@ export async function investigate(d, raw, w, db, key, run) {
       check(row?.decision?.articles, 'unknown_ref')
       d.study.cached = true
       d.articles = row.decision.articles
+    }
+  }
+  // Resolve composite queries from documents already in this notebook. Require
+  // all significant words to be covered by prior titles; never invent a result.
+  if (!d.articles && service === 'wiki' && !d.study.reason && db.get) {
+    const wanted = norm(topic)
+      .split(' ')
+      .filter((x) => !['in', 'of', 'the', 'and', 'a', 'on', 'for'].includes(x))
+    const matches = await retrieve(db, w, topic),
+      covered = new Set(),
+      articles = [],
+      ids = []
+    for (const hit of matches) {
+      const prior = (await db.get(key(hit.id)))?.decision
+      if (prior?.kind !== 'research') continue
+      for (const a of prior.articles) {
+        const terms = norm(a.title).split(' ')
+        if (wanted.some((x) => terms.includes(x) && !covered.has(x))) {
+          terms.forEach((x) => covered.add(x))
+          articles.push(a)
+          ids.push(hit.id)
+        }
+      }
+    }
+    if (
+      articles.length &&
+      articles.length <= 3 &&
+      wanted.length &&
+      wanted.every((x) => covered.has(x))
+    ) {
+      d.articles = articles
+      d.study.cached = true
+      d.study.combinedFrom = ids
+      d.related = [...new Set([...(d.related || []), ...ids])]
     }
   }
   if (!d.articles) d.articles = await run()
@@ -141,7 +177,11 @@ export async function retrieve(tx, w, search) {
   const terms = words(
     search || [w.goal, w.intent?.aim, w.intent?.questions, w.memory].join(' '),
   ).slice(0, 10)
-  const scores = new Map(search ? [] : [[stat.last, 2]])
+  const scores = new Map(search ? [] : [[stat.last, 20]])
+  if (!search) {
+    const last = await tx.get('note1:' + pad(stat.last))
+    for (const id of last?.related.slice(-2) || []) scores.set(id, 3)
+  }
   for (const t of terms)
     for (const n of (await tx.get('word1:' + t)) || [])
       scores.set(n, (scores.get(n) || 0) + 1)
@@ -151,8 +191,8 @@ export async function retrieve(tx, w, search) {
     .sort((a, b) => b[1] - a[1] || b[0] - a[0])
     .slice(0, 9)) {
     const a = await tx.get('note1:' + pad(id))
-    if (!a || seen.has(a.topic)) continue
-    seen.add(a.topic)
+    if (!a || seen.has(norm(a.topic))) continue
+    seen.add(norm(a.topic))
     out.push({
       id,
       topic: a.topic,
@@ -160,6 +200,7 @@ export async function retrieve(tx, w, search) {
       newSources: a.fresh,
       cached: a.cached,
       related: a.related.slice(-3),
+      titles: a.sources.map((x) => x.title.slice(0, 55)),
       evidence: a.excerpt,
       finding: a.finding?.slice(0, 160),
       gap: a.gap || a.questions?.[0],

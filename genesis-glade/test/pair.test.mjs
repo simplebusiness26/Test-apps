@@ -426,3 +426,115 @@ test('dataset is limited to official read-only series', async () => {
   assert.equal(a.excerpt, '[[2001,3]]')
   await assert.rejects(browse({ service: 'data', topic: 'forest localhost' }))
 })
+test('cross-topic article retrieval before search and manual library review with immutable source', async () => {
+  const w = birth(1, 5000),
+    m = new Map()
+  m.put = m.set
+  const base = {
+    name: 'Test',
+    identity: 'Test',
+    goal: 'Test',
+    memory: 'fixture',
+  }
+  for (const title of ['Fibonacci sequence', 'Phyllotaxis']) {
+    const row = {
+      id: ++w.seq,
+      decision: {
+        kind: 'research',
+        content: title,
+        articles: [
+          { title, url: 'https://example.com/' + w.seq, excerpt: 'original' },
+        ],
+      },
+    }
+    m.set(key(row.id), row)
+    await indexEvent(m, row)
+  }
+  const d = await perform(
+    { ...base, action: 'research', topic: 'Fibonacci sequence in phyllotaxis' },
+    w,
+    m,
+    () => {
+      throw Error('network')
+    },
+  )
+  assert.equal(d.articles.length, 2)
+  assert(d.study.cached)
+  const pending = {
+    ...base,
+    action: 'request',
+    title: 'Math',
+    content: 'Reuse an arithmetic function',
+    category: 'tool',
+    toolRef: 3,
+  }
+  await assert.rejects(perform(pending, w, m))
+  m.set(key(++w.seq), {
+    decision: {
+      kind: 'develop',
+      content: await develop(
+        {
+          'lib.js': 'function add(x){return x+1}',
+          'main.js': 'print(add(2))',
+          'test.js': 'assert(add(1)===2)',
+        },
+        {},
+        wasm,
+      ),
+    },
+  })
+  enact(w, await perform(pending, w, m), 5)
+  w.seq++
+  assert.throws(() => propose(w, { op: 'approveLibrary', id: 4, ref: 2 }))
+  const use = {
+    ...base,
+    action: 'develop',
+    title: 'test',
+    content: { 'main.js': 'print(add(7))' },
+    libraryRef: 3,
+  }
+  await assert.rejects(perform(use, w, m))
+  propose(w, { op: 'approveLibrary', id: 4, ref: 3 })
+  const old = globalThis.GLADE_ENGINE
+  try {
+    globalThis.GLADE_ENGINE = wasm
+    assert.deepEqual((await perform(use, w, m)).content.result.logs, ['8'])
+  } finally {
+    globalThis.GLADE_ENGINE = old
+  }
+  propose(w, { op: 'removeLibrary', ref: 3 })
+  await assert.rejects(perform(use, w, m))
+})
+test('peer library and personal correspondence stay separate', async () => {
+  const w = birth(1, 5000),
+    base = {
+      name: 'Test',
+      identity: 'Test',
+      goal: 'Test',
+      memory: 'fixture',
+      action: 'lookup',
+    }
+  w.fetchLibrary = async () => ({ items: [{ text: 'shared' }] })
+  const db = {
+    list: async () =>
+      new Map([['a', { id: 2, type: 'correspondence', text: 'private' }]]),
+  }
+  assert.match(
+    (await perform({ ...base, scope: 'letters' }, w, db)).recalled,
+    /private/,
+  )
+  assert.doesNotMatch(
+    (await perform({ ...base, scope: 'library' }, w, db)).recalled,
+    /private/,
+  )
+  for (const service of ['textbooks', 'classics', 'courses']) {
+    const [a] = await browse({ service, topic: 'geometry' }, async () =>
+      Response.json({
+        query: {
+          search: [{ title: 'Geometry/Section A', snippet: '<b>Data</b>' }],
+        },
+      }),
+    )
+    assert(a.readable && a.excerpt === 'Data')
+  }
+})

@@ -222,6 +222,25 @@ export class Inhabitant {
         ],
         builds: w.builds?.slice(-3),
       })
+    if (p === '/library') {
+      const before = Number(url.searchParams.get('before'))
+      const rows = [
+        ...(
+          await db.list({
+            prefix: 'shared1:',
+            reverse: true,
+            limit: 3,
+            ...(before
+              ? { end: 'shared1:' + String(before).padStart(10, '0') }
+              : {}),
+          })
+        ).values(),
+      ]
+      return json({
+        items: rows,
+        before: rows.length === 3 ? rows.at(-1).id : null,
+      })
+    }
     if (p === '/fork') {
       const r = await db.get(key(Number(url.searchParams.get('id'))))
       return json(
@@ -279,6 +298,14 @@ export class Inhabitant {
           { method: 'POST' },
         )
         return json({ started: r.ok }, r.ok ? 200 : 409)
+      }
+      if (b.op === 'inspectLibrary') {
+        const r = w.requests.find(
+          (x) => x.id === b.id && x.toolRef && x.category === 'tool',
+        )
+        if (!r) return reject()
+        const row = await db.get(key(r.toolRef))
+        return json(row.decision.content)
       }
       if (b.op === 'labCheck') {
         const result = await develop({
@@ -397,6 +424,7 @@ export class Inhabitant {
           stats: w.totals,
           study: await db.get('stats1'),
           mail: w.mail || [],
+          libraries: w.libraries || [],
           interests: w.interests,
           reviewCount: w.reviewCount,
           firsts: w.firsts || {},
@@ -689,6 +717,10 @@ export class Inhabitant {
         {
           ...job.w,
           peer,
+          fetchLibrary: (before) =>
+            other
+              .fetch('https://internal/library?before=' + (before || ''))
+              .then((r) => r.json()),
           fetchShared: (id) =>
             other.fetch('https://internal/fork?id=' + id).then((r) => r.json()),
         },
