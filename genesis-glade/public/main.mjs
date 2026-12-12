@@ -1,3 +1,4 @@
+import { website } from './site.mjs'
 import { viewer, paint, galleryModel } from './view.mjs'
 import { labels, stations } from '../src/places.mjs'
 import { creator } from './creator.mjs'
@@ -520,6 +521,15 @@ function card(e, tab) {
     if (r.pages?.length)
       a.append(
         button('Preview app', () => show(0)),
+        button(
+          'Save offline website',
+          () =>
+            download(
+              new Blob([website(r.pages)], { type: 'text/html' }),
+              'Glade-site-' + e.id + '.html',
+            ),
+          'subtle',
+        ),
         div,
       )
     const filesView = node('details')

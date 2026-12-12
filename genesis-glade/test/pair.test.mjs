@@ -199,3 +199,54 @@ test('project forks require a published ID, preserve source, and run independent
     globalThis.GLADE_ENGINE = old
   }
 })
+import { website } from '../public/site.mjs'
+test('website output escapes text and rejects external destinations', () => {
+  const html = website([
+    {
+      title: '<script>',
+      text: '<img src=x>',
+      color: '#871405',
+      links: [
+        ['Go', 0],
+        ['Leave', 'https://example.org'],
+      ],
+    },
+  ])
+  assert(
+    !html.includes('<script>') &&
+      !html.includes('<img') &&
+      !html.includes('example.org'),
+  )
+  assert(html.includes('href="#p0"'))
+})
+test('reading an indexed link, saving and revisiting the actual source excerpt', async () => {
+  const w = birth(1, 5000)
+  w.tabs = [
+    { url: 'https://developer.mozilla.org/en-US/docs/Web', title: 'Docs' },
+  ]
+  const base = {
+    name: 'Test',
+    identity: 'Test',
+    goal: 'Test',
+    memory: 'fixture',
+  }
+  const d = await perform(
+    { ...base, action: 'visit', link: 1 },
+    w,
+    {},
+    async (url) => {
+      assert.equal(url, w.tabs[0].url)
+      return new Response(
+        '<title>Docs</title><p>This is a documented result</p><a href="/en-US/docs/HTML">Next</a>',
+        { headers: { 'Content-Type': 'text/html' } },
+      )
+    },
+  )
+  enact(w, d, 2)
+  w.seq++
+  assert(w.tabs[0].url.endsWith('HTML'))
+  const read = await perform({ ...base, action: 'recall', ref: 1 }, w, {
+    get: async () => ({ decision: d }),
+  })
+  assert.match(read.recalled, /documented result/)
+})

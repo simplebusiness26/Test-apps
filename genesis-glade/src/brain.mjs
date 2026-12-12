@@ -74,6 +74,7 @@ Keep the whole reply under 560 tokens. Use only keys needed.`
     other: w.peer,
     ownMessages: w.messages?.slice(-2),
     lastBuild: w.lastBuild,
+    availableLinks: w.tabs?.map((a, i) => [i + 1, a.title]),
     time: new Date(now).toISOString(),
     surroundings: sense(w, now),
     weather: weather(now),
@@ -103,7 +104,7 @@ Keep the whole reply under 560 tokens. Use only keys needed.`
   ]
   let size = bytes(JSON.stringify(messages))
   if (size > 7600) {
-    snap.untrustedReading = snap.untrustedReading?.slice(0, 320)
+    snap.untrustedReading = snap.untrustedReading?.slice(0, 1200)
     snap.latest = snap.latest.slice(-3)
     snap.openProjects = snap.openProjects.slice(-2)
     messages[0].content = standard + '\nSnapshot: ' + JSON.stringify(snap)
@@ -228,7 +229,19 @@ export async function perform(raw, w, db, send) {
   if (d.kind === 'recall') {
     const row = await db.get(key(d.content))
     check(row?.decision, 'unknown_ref')
-    d.recalled = JSON.stringify(row.decision).slice(0, 1800)
+    const record = row.decision
+    const file = str(raw.file, 24)
+    if (file) {
+      check(
+        record.kind === 'develop' && Object.hasOwn(record.content.files, file),
+        'unknown_ref',
+      )
+      d.recalled = record.content.files[file]
+    } else
+      d.recalled = JSON.stringify(record.articles || record.content || record)
+    const start =
+      Number.isSafeInteger(raw.offset) && raw.offset >= 0 ? raw.offset : 0
+    d.recalled = d.recalled.slice(start, start + 1200)
   }
   for (const n of d.refs) {
     const row = await db.get(key(n))

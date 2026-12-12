@@ -316,6 +316,11 @@ export function inhabitant(look = {}, slot = 1) {
       }
     }
   }
+  const perch = joint(rig, 'Seat', 0, 0.38, 0)
+  disc(perch, dark, 0, 0, 0, 0.229, 0.092).rotation.x = 0
+  disc(perch, trim, 0, -0.054, 0, 0.202, 0.023).rotation.x = 0
+  disc(perch, edge, 0, -0.2, 0, 0.052, 0.284).rotation.x = 0
+  disc(perch, dark, 0, -0.35, 0, 0.194, 0.051).rotation.x = 0
   function pose(t, action = 'observe') {
     const run = action === 'run',
       walk = run || action === 'walk',
@@ -334,6 +339,7 @@ export function inhabitant(look = {}, slot = 1) {
       ].includes(action)
     const phase = t * (run ? 12 : 7.07),
       breath = Math.sin(t * 2.04)
+    perch.scale.setScalar(sit ? 1 : 0.00001)
     hip.position.y =
       (sit ? 0.545 : 0.93) +
       0.009 * breath +

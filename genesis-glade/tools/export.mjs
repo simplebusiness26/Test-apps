@@ -48,7 +48,7 @@ for (const [kind, seconds] of Object.entries({
       ([o, k, v]) =>
         o.name !== 'Glade' &&
         (k !== 'position' || /^(Hips|Chest|Ankle|Brow)/.test(o.name)) &&
-        (k !== 'scale' || /^(Eye|Lash|Yawn|Chest)/.test(o.name)),
+        (k !== 'scale' || /^(Seat|Eye|Lash|Yawn|Chest)/.test(o.name)),
     )
     .map(([o, k, v]) => {
       let N = k === 'quaternion' ? 4 : 3

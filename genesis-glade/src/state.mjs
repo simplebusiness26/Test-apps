@@ -176,7 +176,9 @@ export function enact(w, d, now) {
       'request_limit',
     )
     w.requests = w.requests.filter(
-      (r) => r.status === 'pending' || r.id > w.seq - 40,
+      (r) =>
+        ['pending', 'approved for setup'].includes(r.status) ||
+        r.id > w.seq - 40,
     )
     w.requests.push({
       id,
