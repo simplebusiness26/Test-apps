@@ -6,6 +6,7 @@ const SLOT=900000;
 export class One {
  constructor(ctx,env){this.db=ctx.storage;this.env=env;}
  async fetch(req){
+  if(req.method==='POST'&&new URL(req.url).pathname==='/commission'){await this.commission();return json({ok:true});}
   if(req.method!=='GET')return json({error:'Read-only'},405);
   const now=Date.now();
   const w=await this.db.get('world');
@@ -48,4 +49,4 @@ export default {async fetch(req,env){const p=new URL(req.url).pathname;
  if(p==='/')return new Response(req.method==='HEAD'?null:HTML,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"}});
  if(p==='/api/world')return env.ONE.get(env.ONE.idFromName('one-001')).fetch(req);
  return json({error:'Not found'},404);
- },async scheduled(event,env){await env.ONE.get(env.ONE.idFromName('one-001')).commission();}};
+ },async scheduled(event,env){const r=await env.ONE.get(env.ONE.idFromName('one-001')).fetch('https://internal/commission',{method:'POST'});if(!r.ok)throw Error('Commissioning failed');}};
