@@ -6,7 +6,9 @@ import {create,tick} from './engine.mjs'
 
 // Reconstruct the object on every request to test cold starts against serialised storage.
 let saved=null,writes=0
+let due=null
 const storage={
+ async getAlarm(){return due},async setAlarm(time){due=time},
  async get(){return JSON.parse(saved)},
  async put(k,w){assert.equal(k,'world');saved=JSON.stringify(w);writes++},
  transaction(fn){return fn(this)}
@@ -20,9 +22,24 @@ assert.equal((await read()).day,0)
 assert.equal((await get('/tick','POST')).status,405)
 assert.equal((await get('/tick')).status,404)
 assert.equal(writes,0)
-for(const slot of [100,100,99,101])await worker.scheduled({scheduledTime:slot*3600000},env)
+const realNow=Date.now
+let now=due
+Date.now=()=>now
+const fire=()=>new World({storage},{}).alarm()
+await fire()
+assert.equal(due,now+60000)
+await fire()
+assert.equal(writes,1)
+now=due
+await fire()
+assert.equal(due,now+3600000)
+const scheduled=due
+due=null
+await read()
+assert.equal(due,scheduled)
+Date.now=realNow
 assert.equal((await read()).day,2)
-assert.equal((await read()).lastSlot,101)
+assert.equal((await read()).lastSlot,now)
 assert.equal(writes,2)
 const w=create()
 let changed=0

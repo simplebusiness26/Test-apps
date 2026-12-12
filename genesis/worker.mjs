@@ -5,25 +5,34 @@ const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer
 const json=(data,status=200)=>Response.json(data,{status,headers});
 export class World {
   constructor(ctx,env){this.ctx=ctx;this.env=env;}
+  async ensureClock(){
+    const db=this.ctx.storage
+    if(await db.getAlarm()===null){
+      const w=await db.get('world')
+      await db.setAlarm(Math.max(Date.now()+1000,w?.nextDue??Date.now()+30000))
+    }
+  }
+  async alarm(){
+    const db=this.ctx.storage
+    // Pre-arm recovery before attempting the state transaction.
+    await db.setAlarm(Date.now()+300000)
+    const next=await db.transaction(async tx=>{
+      const w=await tx.get('world')??create()
+      const now=Date.now()
+      if(w.nextDue>now)return w.nextDue
+      tick(w,now)
+      // Two short commissioning intervals, then one hour per simulated day.
+      w.nextDue=now+(w.day===1?60000:3600000)
+      await tx.put('world',w)
+      return w.nextDue
+    })
+    await db.setAlarm(next)
+  }
   async fetch(request){
-    const url=new URL(request.url);
-    if(request.method==='GET'&&url.pathname==='/world'){
-      const w=await this.ctx.storage.get('world');
-      return json(summary(w??create()));
-    }
-    if(request.method==='POST'&&url.pathname==='/tick'){
-      const {slot}=await request.json();
-      if(!Number.isSafeInteger(slot)||slot<0)return json({error:'Invalid slot'},400);
-      const result=await this.ctx.storage.transaction(async tx=>{
-        const w=await tx.get('world')??create();
-        if(w.lastSlot!==null&&slot<=w.lastSlot)return {day:w.day,advanced:false};
-        tick(w,slot);
-        await tx.put('world',w);
-        return {day:w.day,advanced:true};
-      });
-      return json(result);
-    }
-    return json({error:'Not found'},404);
+    if(request.method!=='GET'||new URL(request.url).pathname!=='/world')return json({error:'Not found'},404)
+    await this.ensureClock()
+    const w=await this.ctx.storage.get('world')??create()
+    return json({...summary(w),nextDue:await this.ctx.storage.getAlarm(),clock:'alarm-v1'})
   }
 }
 export default {
@@ -31,13 +40,8 @@ export default {
     const u=new URL(request.url);
     if(request.method!=='GET'&&request.method!=='HEAD')return json({error:'Read-only observatory'},405);
     if(u.pathname==='/')return new Response(request.method==='HEAD'?null:HTML,{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
-    if(u.pathname==='/health')return json({ok:true,version:2,engine:'contextual-bandit'});
+    if(u.pathname==='/health')return json({ok:true,version:3,engine:'contextual-bandit'});
     if(u.pathname==='/api/world')return env.GENESIS_WORLD.get(env.GENESIS_WORLD.idFromName('genesis-001')).fetch('https://internal/world');
     return json({error:'Not found'},404);
-  },
-  async scheduled(event,env){
-    const slot=Math.floor(event.scheduledTime/3600000);
-    const r=await env.GENESIS_WORLD.get(env.GENESIS_WORLD.idFromName('genesis-001')).fetch('https://internal/tick',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot})});
-    if(!r.ok)throw Error('Genesis tick failed: '+r.status);
   }
 };

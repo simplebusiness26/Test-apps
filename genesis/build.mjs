@@ -19,7 +19,7 @@ async function refresh(){
  const r=await fetch('/api/world',{cache:'no-store'})
  if(!r.ok)throw Error()
  world=await r.json();paint()
- $('note').textContent=world.lastSlot==null?'Waiting for first scheduled tick':'Last scheduled hour · '+new Date(world.lastSlot*3600000).toISOString()
+ $('note').textContent='Next tick · '+new Date(world.nextDue).toLocaleString()+' · Refresh to see changes'
  }catch{$('note').textContent='Refresh failed. Please try again.'}
 }
 button('controls','Refresh',refresh);refresh()

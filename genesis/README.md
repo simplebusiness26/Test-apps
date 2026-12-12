@@ -30,3 +30,7 @@ Deploy only the genesis folder to a new genesis-living-world Worker from genesis
 ## 3D snapshot
 
 Run `node snapshot.mjs > /tmp/sites.json` then `blender -b -t 6 -P island.py -- /tmp/sites.json /tmp` with Blender 4.3. The still and editable scene show simulated day 30. Resident counts and plots come from the engine. Tree density represents wood reserves. Coastlines, shelters and individual locations are illustrative.
+
+## Revision 3 · Active clock (supersedes cron setup above)
+
+The scheduled clock is a SQLite Durable Object alarm. No cron slot is required. A read arms a missing alarm without advancing the world. The first tick is due after 30 seconds and the second after another minute. Subsequent ticks are hourly from the previous execution. lastSlot now contains epoch milliseconds. A pre-armed recovery alarm and a persisted nextDue guard cover a failed reschedule and duplicate delivery. Verify /api/world shows alarm-v1 and advancing days with future nextDue. The map updates on Refresh. Do not install a second trigger.
