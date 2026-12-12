@@ -8,8 +8,10 @@ export function creator({
   when,
   workCard,
 }) {
+  let slot =
+    new URLSearchParams(location.search).get('resident') === '2' ? 2 : 1
   async function call(op, arg = {}) {
-    const res = await fetch('/api/creator', {
+    const res = await fetch('/api/creator?resident=' + slot, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -33,7 +35,22 @@ export function creator({
     const input = node('input')
     input.placeholder = 'Private creator key'
     input.type = 'password'
-    input.autocomplete = 'off'
+    input.autocomplete = 'current-password'
+    input.autocapitalize = 'none'
+    const upload = node('input')
+    upload.type = 'file'
+    upload.accept = '.txt,text/plain'
+    upload.hidden = true
+    upload.onchange = async () => {
+      const file = upload.files?.[0]
+      if (!file || file.size > 4096)
+        return login('Choose the small Glade access text file.')
+      const match = (await file.text()).match(/^[a-f0-9]{64}$/m)
+      if (!match) return login('Access key missing from file.')
+      input.value = match[0]
+      upload.value = ''
+      go.click()
+    }
     input.spellcheck = false
     const go = button('Unlock', async () => {
       key = input.value.trim()
@@ -52,6 +69,13 @@ export function creator({
       ),
       input,
       go,
+      upload,
+      button('Unlock with access file', () => upload.click(), 'subtle'),
+      node(
+        'p',
+        'Select Glade-Access.txt from Files. Only the key is used.',
+        'muted',
+      ),
     )
   }
   async function backup(b, note) {
@@ -150,6 +174,33 @@ export function creator({
       )
     }
     info.append(report)
+    if (s.ledger)
+      info.append(
+        node(
+          'p',
+          'Shared allowance · ' +
+            Math.ceil(s.ledger.total) +
+            ' / 10,000 including reservations and known outside usage',
+        ),
+      )
+    if (s.plan)
+      info.append(
+        node('p', 'Current aim · ' + s.plan.aim),
+        ...s.plan.steps.map((t) => node('p', (t.done ? '✓ ' : '○ ') + t.task)),
+      )
+    info.append(
+      button(
+        'Switch to the other resident',
+        () => {
+          slot = 3 - slot
+          dashboard()
+        },
+        'subtle',
+      ),
+    )
+    for (const r of s.requests.filter((r) => r.status === 'approved for setup'))
+      info.append(node('p', 'Awaiting setup · ' + r.title))
+
     const act = async (op, args, msg) => {
       try {
         await call(op, args)
@@ -235,6 +286,24 @@ export function creator({
         node('small', item.by + ' · #' + item.id),
         node('p', item.title),
       )
+      card.append(node('small', item.category || 'expansion'))
+      if (item.permissions)
+        card.append(node('p', 'Requested scope · ' + item.permissions))
+      card.append(
+        button(
+          'Approve for manual setup',
+          () =>
+            act(
+              'review',
+              {
+                id: item.id,
+                note: 'Owner approved review. No service provisioned.',
+              },
+              'Awaiting secure setup.',
+            ),
+          'subtle',
+        ),
+      )
       if (item.reason) card.append(node('p', item.reason))
       card.append(
         m,
@@ -251,6 +320,11 @@ export function creator({
           'subtle',
         ),
       )
+      if (item.category === 'account') {
+        m.hidden = true
+        for (const b of card.querySelectorAll('button'))
+          if (b.textContent === 'Approve and install') b.remove()
+      }
       body.append(card)
     }
     const bar = node('p', '', 'muted')

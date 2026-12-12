@@ -276,6 +276,7 @@ export function install(w, mod, id, at) {
       9 + 4 * Math.floor(i / 6),
     ]),
   )
+  if (w.slot === 2) spots.reverse()
   const point = at || spots.find(free)
   check(
     point &&
@@ -283,9 +284,19 @@ export function install(w, mod, id, at) {
       free(point),
     'plot_taken',
   )
-  w.objects.push({ kind: mod, site: 'site' + id, at: point })
+  w.objects.push({
+    kind: mod,
+    site: (w.slot === 2 ? 'east' : 'site') + id,
+    at: point,
+  })
 }
 export const actions = [
+  'develop',
+  'search',
+  'visit',
+  'plan',
+  'reflect',
+  'message',
   'walk',
   'run',
   'sit',
@@ -306,7 +317,15 @@ export const actions = [
   'rename',
   'move_object',
 ]
-export const works = ['art', 'music', 'model', 'code', 'write', 'invention']
+export const works = [
+  'develop',
+  'art',
+  'music',
+  'model',
+  'code',
+  'write',
+  'invention',
+]
 export function validate(d, w) {
   check(plain(d) && typeof d.action === 'string', 'decision')
   let kind = str(d.action).toLowerCase(),
@@ -337,6 +356,8 @@ export function validate(d, w) {
       'text',
     )
     content = content.trim()
+  } else if (kind === 'message') {
+    content = clean(content, 450)
   } else if (['art', 'music', 'model', 'style'].includes(kind)) {
     if (typeof content === 'string') content = JSON.parse(content)
     content = { art, music, model, style: look }[kind](content)

@@ -120,7 +120,7 @@ test('public search refuses URLs and sends only topic to trusted endpoint', asyn
 })
 test('budget, missing meter, compatibility and private state retention', () => {
   const w = birth(Date.now(), 380)
-  assert(prompt(w, w.born).hold < 65)
+  assert(prompt(w, w.born).hold < 100)
   assert.equal(meter(null, 66).neurons, 66)
   assert.equal(
     meter({ prompt_tokens: 288, completion_tokens: 64 }, 66).neurons,

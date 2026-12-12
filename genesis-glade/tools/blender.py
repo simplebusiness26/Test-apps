@@ -1,9 +1,10 @@
 import bpy, os, math, mathutils
+model=os.environ.get('GLADE_MODEL','Glade')
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s=bpy.context.scene
 s.render.fps=24
-bpy.ops.import_scene.gltf(filepath=root+'/assets/Glade.glb')
+bpy.ops.import_scene.gltf(filepath=root+'/assets/'+model+'.glb')
 s.frame_end=120
 for ob in s.objects:
     if ob.type=='MESH':
@@ -42,7 +43,7 @@ for area in bpy.context.screen.areas:
         view.region_3d.view_perspective='CAMERA'
         view.shading.color_type='MATERIAL'
         view.shading.light='STUDIO'
-bpy.data.texts.new('Glade rig').write("Articulated objects use local origins. Select the head, hips, ears, paws or feet to edit. The NLA tracks store nine loops. Enable one matching track on each joint to isolate a pose. The source rig and exporter are in public/rig.mjs and tools/export.mjs. This file contains no inhabitant state.")
+bpy.data.texts.new('Glade rig').write("Articulated objects use local origins. Select the head, hips, helmet fins, hands or feet to edit. The NLA tracks store nine loops. Enable one matching track on each joint to isolate a pose. The source rig and exporter are in public/rig.mjs and tools/export.mjs. This file contains no inhabitant state.")
 print("ASSET",len(s.objects),"OBJECTS",len(bpy.data.actions),"ACTIONS",len(bpy.data.meshes),"MESHES")
-bpy.ops.wm.save_as_mainfile(filepath=root+'/assets/Glade.blend',compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=root+'/assets/'+model+'.blend',compress=True)
 

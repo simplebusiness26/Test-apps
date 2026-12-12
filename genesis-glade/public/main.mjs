@@ -35,6 +35,8 @@ function icon(el, id) {
 document
   .querySelectorAll('[data-icon]')
   .forEach((el) => icon(el, el.dataset.icon))
+const slot =
+  new URLSearchParams(location.search).get('resident') === '2' ? 2 : 1
 const stage = $('stage'),
   canvas = $('view'),
   panel = $('panel'),
@@ -51,6 +53,12 @@ let replay,
   latest = 0,
   audio
 const desc = {
+  develop: 'Developing software',
+  message: 'Sending a message',
+  plan: 'Planning',
+  reflect: 'Reflecting',
+  visit: 'Reading online',
+  search: 'Searching',
   observe: 'Observing',
   walk: 'Walk',
   run: 'Run',
@@ -313,7 +321,7 @@ function about() {
   body.append(
     node(
       'p',
-      'One inhabitant chooses how to spend its days. The clock keeps running when you leave. Your camera moves only your view.',
+      'Two independent residents share this world. Each chooses how to spend time. The clock keeps running when you leave. Your camera moves only your view.',
     ),
   )
   if (world) {
@@ -380,6 +388,7 @@ function card(e, tab) {
     work = e.work
   a.append(node('time', when(e.at) + ' · #' + e.id))
   if (tab === 'Life') {
+    if (e.message) a.append(node('p', e.message))
     a.append(
       node(
         'h3',
@@ -489,6 +498,35 @@ function card(e, tab) {
         'subtle',
       ),
     )
+  } else if (e.kind === 'develop') {
+    const { result: r, files } = x
+    a.append(
+      node(
+        'p',
+        r.status === 'ran'
+          ? 'Executed · ' + r.checks + ' assertions passed'
+          : 'Error · ' + r.error,
+      ),
+    )
+    if (r.logs?.length) a.append(node('pre', r.logs.join('\n')))
+    const div = node('section', null, 'preview')
+    const show = (i) => {
+      const p = r.pages[i]
+      div.style.backgroundColor = p.color
+      div.replaceChildren(node('h3', p.title), node('p', p.text))
+      for (const [label, n] of p.links)
+        div.append(button(label, () => show(n), 'subtle'))
+    }
+    if (r.pages?.length)
+      a.append(
+        button('Preview app', () => show(0)),
+        div,
+      )
+    const filesView = node('details')
+    filesView.append(node('summary', 'Project files'))
+    for (const [path, code] of Object.entries(files))
+      filesView.append(node('small', path), node('pre', code))
+    a.append(filesView)
   } else if (e.kind === 'code')
     a.append(node('pre', x.source), node('p', 'Output\n' + x.output.join('\n')))
   else a.append(node('p', x))
@@ -514,7 +552,9 @@ function card(e, tab) {
   return a
 }
 async function history(before) {
-  const r = await fetch('/api/history' + (before ? '?before=' + before : ''))
+  const r = await fetch(
+    '/api/history?resident=' + slot + (before ? '&before=' + before : ''),
+  )
   if (!r.ok) throw Error()
   return r.json()
 }
@@ -635,12 +675,26 @@ const admin = () =>
 async function update() {
   if (document.hidden) return
   try {
-    const res = await fetch('/api/world')
+    const res = await fetch('/api/world?resident=' + slot)
     if (!res.ok) throw Error()
     const s = await res.json()
     lastFetch = Date.now()
     offset = s.serverTime - lastFetch
     world = s
+    if (s.other) {
+      const tabs = $('pair')
+      tabs.hidden = false
+      const pair = [s, s.other].sort((a, b) => a.slot - b.slot)
+      tabs.replaceChildren(
+        ...pair.map((p) => {
+          const b = button(p.name || 'Unnamed', () => {
+            if (slot !== p.slot) location.assign('/?resident=' + p.slot)
+          })
+          b.setAttribute('aria-pressed', String(slot === p.slot))
+          return b
+        }),
+      )
+    }
     $('name').textContent = s.name || 'Unnamed'
     clock()
     if (!replay) render?.change(s)

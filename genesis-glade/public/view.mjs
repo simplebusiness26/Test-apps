@@ -85,6 +85,8 @@ export function viewer(canvas, inspect) {
   const ray = new T.Raycaster(),
     pointer = new T.Vector2()
   let state,
+    companion,
+    otherSig,
     pet,
     signature = '',
     land = '',
@@ -172,13 +174,27 @@ export function viewer(canvas, inspect) {
     renderer.shadowMap.needsUpdate = true
   }
   function change(s) {
-    state = s
+    const additions = (s.other?.objects || []).map((o) => ({ ...o, at: o.at }))
+    state = {
+      ...s,
+      objects: [...s.objects, ...additions],
+      land: Math.max(s.land, s.other?.land || 0),
+    }
+    s = state
+    const next = JSON.stringify([s.other?.slot, s.other?.look])
+    if (s.other && next !== otherSig) {
+      if (companion) scene.remove(companion.rig)
+      companion = inhabitant(s.other.look, s.other.slot)
+      companion.rig.traverse((o) => o.layers.set(1))
+      scene.add(companion.rig)
+      otherSig = next
+    }
     offset = s.serverTime - Date.now()
     const sig = JSON.stringify(s.look)
     if (sig !== signature) {
       signature = sig
       if (pet) scene.remove(pet.rig)
-      pet = inhabitant(s.look)
+      pet = inhabitant(s.look, s.slot)
       pet.rig.traverse((obj) => obj.layers.set(1))
       scene.add(pet.rig)
       refreshAt = 0
@@ -251,6 +267,34 @@ export function viewer(canvas, inspect) {
       : ['run', 'walk'].includes(act.kind)
         ? 'observe'
         : act.kind
+    if (companion && state.other) {
+      const b = state.other,
+        a = b.activity || { from: b.site, site: b.site }
+      const src = position(state, a.from) || places.garden,
+        dst = position(state, a.site) || places.garden
+      const k = a.travel
+        ? T.MathUtils.clamp((now - a.start) / a.travel, 0, 1)
+        : 1
+      let ox = src[0] + (dst[0] - src[0]) * k,
+        oz = src[1] + (dst[1] - src[1]) * k
+      if (Math.hypot(x - ox, z - oz) < 1.07) {
+        x += state.slot === 2 ? 0.57 : -0.57
+        ox += b.slot === 2 ? 0.57 : -0.57
+      }
+      companion.pose(
+        t + 1.4,
+        k < 1
+          ? a.kind === 'run'
+            ? 'run'
+            : 'walk'
+          : ['walk', 'run'].includes(a.kind)
+            ? 'observe'
+            : a.kind,
+      )
+      companion.rig.position.set(ox, 0.04, oz)
+      companion.rig.rotation.y =
+        k < 1 ? Math.atan2(dst[0] - src[0], dst[1] - src[1]) : -0.26
+    }
     pet.pose(t, action)
     pet.rig.position.set(x, y, z)
     const angle = walking

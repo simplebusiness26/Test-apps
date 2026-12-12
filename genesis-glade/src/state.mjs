@@ -1,3 +1,4 @@
+import { learn } from './executive.mjs'
 import { day, model, key } from './brain.mjs'
 import { check, install, works, str } from './tools.mjs'
 import { position, modules, weather } from './places.mjs'
@@ -67,6 +68,7 @@ export function publicView(w, at) {
     schema,
   } = w
   return {
+    slot: w.slot || 1,
     latestArt: w.latestArt,
     milestones: w.sharedFirsts,
     id,
@@ -178,6 +180,8 @@ export function enact(w, d, now) {
       id,
       title: d.title,
       reason: d.content.slice(0, 220),
+      category: d.category,
+      permissions: d.permissions,
       status: 'pending',
       by: 'inhabitant',
     })
@@ -255,6 +259,7 @@ export function enact(w, d, now) {
       result: result || d.pageError || 'saved',
     },
   ]
+  learn(w, d, p)
   w.restUntil = now + Math.max(p.travel, 60000 * d.minutes)
   return p
 }
@@ -276,10 +281,26 @@ export function propose(w, body) {
     install(w, body.module, id, body.at)
     return { type: 'installed', module: body.module }
   }
+  if (body.op === 'review') {
+    const r = w.requests.find((x) => x.id === body.id && x.status === 'pending')
+    check(r && str(body.note), 'missing')
+    r.status = 'approved for setup'
+    r.note = str(body.note, 120)
+    w.recent = [
+      ...w.recent.slice(-7),
+      {
+        id,
+        kind: 'request outcome',
+        result: r.title + ' approved for setup only. No access yet.',
+      },
+    ]
+    return { type: 'reviewed', request: r.id, status: r.status }
+  }
   if (body.op === 'resolve') {
     const r = w.requests.find((x) => x.id === body.id && x.status === 'pending')
     check(r, 'missing')
     if (body.approve === true) {
+      check(r.category !== 'account', 'manual_only')
       install(w, body.module, id)
       r.status = 'approved'
       r.module = body.module

@@ -595,3 +595,73 @@ pre {
   pointer-events: auto;
   cursor: pointer;
 }
+#pair:not([hidden]) {
+  position: absolute;
+  top: max(99px, env(safe-area-inset-top) + 80px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  padding: 4px;
+  background: #102129dd;
+  color: #fffff2;
+  border: 1px solid #fffa;
+  border-radius: 16px;
+  backdrop-filter: blur(12px);
+}
+#pair button {
+  border-radius: 12px;
+  max-width: 38vw;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+  text-overflow: ellipsis;
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+#pair [aria-pressed='true'] {
+  background: #a1f5dc;
+  color: #132d36;
+}
+.quiet #pair:not([hidden]) {
+  display: none;
+}
+#brand,
+h1 {
+  font-family: 'DM Sans', sans-serif;
+  letter-spacing: -0.06em;
+  font-weight: 700;
+}
+#brand {
+  font-size: 30px;
+}
+nav,
+#controls,
+#clock,
+nav button,
+#controls button {
+  border-radius: 15px;
+}
+.preview:not(:empty) {
+  padding: 22px;
+  border-radius: 18px;
+  color: white;
+  background: #183631;
+}
+.preview p,
+.preview h3 {
+  color: white;
+  text-shadow: 1px 1px 4px #000;
+}
+details {
+  margin: 12px 0;
+}
+summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+@media (max-width: 760px) {
+  #pair:not([hidden]) {
+    top: max(72px, env(safe-area-inset-top) + 57px);
+  }
+}

@@ -1,0 +1,142 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { Miniflare } from 'miniflare'
+import { develop, browse } from '../src/lab.mjs'
+import { ledger } from '../src/ledger.mjs'
+import { feedback } from '../src/executive.mjs'
+import { birth, enact, publicView } from '../src/state.mjs'
+import { perform, day, prompt } from '../src/brain.mjs'
+const binary = readFileSync('node_modules/quickjs-wasi/quickjs.wasm')
+const wasm = new WebAssembly.Module(binary)
+test('guest isolation, interruption, negative assertions, game and file revision', async () => {
+  const a = await develop(
+    {
+      'main.js':
+        'function build(){return [{title:"Door",text:"Open?",links:[["Yes",1]]},{title:"End",text:"Done"}]}',
+      'test.js':
+        'assert(typeof process==="undefined" && typeof fetch==="undefined");assert(build()[0].links[0][1]===1)',
+    },
+    {},
+    wasm,
+  )
+  assert.equal(a.result.checks, 2)
+  assert.equal(a.result.pages[1].text, 'Done')
+  const b = await develop(
+    { 'test.js': 'assert(false,"broken")' },
+    a.files,
+    wasm,
+  )
+  assert.equal(b.result.status, 'error')
+  assert.match(
+    (await develop({ 'main.js': 'while(true){}' }, {}, wasm)).result.error,
+    /interrupted/,
+  )
+  await assert.rejects(develop({ '../escape': 'x' }, {}, wasm))
+})
+test('pooled limits include concurrent holds, prior spend, UTC reset and external consumption', () => {
+  const t = Date.now(),
+    b = {
+      day: day(t),
+      op: 'reserve',
+      external: 864,
+      prior: 4500,
+      hold: 80,
+      slot: 1,
+      call: 2,
+    }
+  let r = ledger(null, b, t)
+  assert(r.allowed)
+  assert(!ledger(structuredClone(r.s), { ...b, slot: 2 }, t).allowed)
+  r = ledger(r.s, { ...b, op: 'settle', cost: 12 }, t)
+  assert(ledger(r.s, { ...b, slot: 2 }, t).allowed)
+  assert(!ledger(null, { ...b, prior: 4960 }, t).allowed)
+  assert(
+    ledger(
+      r.s,
+      { ...b, prior: 0, external: 0, day: day(t + 86400000) },
+      t + 86400000,
+    ).s.total === 80,
+  )
+})
+test('a repeated choice prompts reconsideration but never changes an action, private plans stay private', async () => {
+  const w = birth(Date.now(), 5000)
+  for (let i = 0; i < 4; i++) {
+    const d = await perform(
+      {
+        action: 'sit',
+        name: 'Test',
+        memory: 'fixture',
+        goal: 'test',
+        identity: 'test',
+        plan: { aim: 'secret aim', steps: ['ask'] },
+        reflection: 'private reflection',
+      },
+      w,
+      {},
+    )
+    assert.equal(enact(w, d, Date.now()).kind, 'sit')
+    w.seq++
+  }
+  assert(feedback(w).reassess)
+  assert(prompt(w, Date.now()).messages[0].content.includes('secret aim'))
+  assert(!JSON.stringify(publicView(w, Date.now())).includes('secret aim'))
+  await assert.rejects(browse({ action: 'visit', url: 'https://localhost/' }))
+  await assert.rejects(
+    browse(
+      { action: 'visit', url: 'https://github.com/' },
+      async () => new Response('', { status: 301 }),
+    ),
+  )
+})
+test('workerd two different lives, re-commission blocked, two replicas, independent requests and real WASM', async (t) => {
+  const token = randomBytes(32).toString('hex'),
+    hash = createHash('sha256').update(token).digest('hex')
+  const mf = new Miniflare({
+    modules: [
+      {
+        type: 'ESModule',
+        path: 'worker.mjs',
+        contents:
+          "import engine from './quickjs.wasm';globalThis.GLADE_ENGINE=engine;" +
+          readFileSync('dist/worker.mjs', 'utf8'),
+      },
+      { type: 'CompiledWasm', path: 'quickjs.wasm', contents: binary },
+    ],
+    compatibilityDate: '2025-12-01',
+    durableObjects: {
+      LIFE: { className: 'Inhabitant', useSQLite: true },
+      SAFE: { className: 'Vault', useSQLite: true },
+    },
+    bindings: {
+      SHARE: '5000',
+      ENABLED: '0',
+      PAIR: '1',
+      BOOT_HASH: hash,
+      BOOT_UNTIL: String(Date.now() + 30000),
+      OWNER_HASH: hash,
+    },
+  })
+  t.after(() => mf.dispose())
+  const call = (b, slot = 1, path = 'api/creator') =>
+    mf.dispatchFetch('https://local/' + path + '?resident=' + slot, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+      body: JSON.stringify(b),
+    })
+  assert((await call({}, 1, 'internal/commission')).ok)
+  assert((await call({ op: 'launchPair' })).ok)
+  assert.equal((await call({ op: 'launchPair' })).status, 409)
+  const a = await (await call({ op: 'verify' })).json(),
+    b = await (await call({ op: 'verify' }, 2)).json()
+  assert(a.ok && b.ok && a.id !== b.id)
+  await call({ op: 'request', text: 'test' }, 2)
+  assert.equal((await (await call({ op: 'status' })).json()).requests.length, 0)
+  assert.equal(
+    (await (await call({ op: 'status' }, 2)).json()).requests.length,
+    1,
+  )
+  const lab = await (await call({ op: 'labCheck' })).json()
+  assert.equal(lab.checks, 3, JSON.stringify(lab))
+})

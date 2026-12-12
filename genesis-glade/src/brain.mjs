@@ -1,3 +1,4 @@
+import { instructions, feedback, extraTool } from './executive.mjs'
 import { sense, stations, weather, tools as extensionKinds } from './places.mjs'
 import {
   validate,
@@ -52,8 +53,15 @@ ${
 "piece":{"action":"write" or "art" or "music" or "code" or "invention","title":"...","content":your actual original creation in its required format,"share":true or false,"done":true or false}. No placeholder text. Omit either key if you prefer. All sharing is your own choice.`
     : ''
 }
-Keep the whole reply under 500 tokens. Use only keys needed.`
+${instructions(w)}
+Keep the whole reply under 560 tokens. Use only keys needed.`
   const snap = {
+    executive: feedback(w, w.peer),
+    plan: w.intent,
+    lessons: w.reflections?.slice(-2),
+    other: w.peer,
+    ownMessages: w.messages?.slice(-2),
+    lastBuild: w.lastBuild,
     time: new Date(now).toISOString(),
     surroundings: sense(w, now),
     weather: weather(now),
@@ -84,7 +92,7 @@ Keep the whole reply under 500 tokens. Use only keys needed.`
   let size = bytes(JSON.stringify(messages))
   if (size > 7600) {
     snap.untrustedReading = snap.untrustedReading?.slice(0, 320)
-    snap.latest = snap.latest.slice(-2)
+    snap.latest = snap.latest.slice(-3)
     snap.openProjects = snap.openProjects.slice(-2)
     messages[0].content = standard + '\nSnapshot: ' + JSON.stringify(snap)
     size = bytes(JSON.stringify(messages))
@@ -147,7 +155,7 @@ export function fault(e) {
   if (/quota|neuron|3036|billing|5035|daily limit/i.test(m)) return 'quota'
   if (/5028|deprecated/i.test(m)) return 'model_unavailable'
   if (e instanceof SyntaxError) return 'invalid_json'
-  return /^(action_shape|ambiguous|bad_envelope|invalid|missing_text|decision|name|goal|unknown_action|unknown_site|title|text|art_format|shape|range|hex_colour|model_format|solid|music_format|note|look|accessory|empty_look|source_redirect|research_transport|research_timeout|source_unavailable|article_limit|topic_only|no_result|unknown_ref|refs|no_work|object|unknown_object|empty_decision|program_size|program_limit|parenthesis|function|unknown_symbol|nonfinite|assert_format|assignment|program_format|need_print_or_assert|expand_land|plot_taken|request_limit)$/.test(
+  return /^(blocked_site|engine_missing|permissions|action_shape|ambiguous|bad_envelope|invalid|missing_text|decision|name|goal|unknown_action|unknown_site|title|text|art_format|shape|range|hex_colour|model_format|solid|music_format|note|look|accessory|empty_look|source_redirect|research_transport|research_timeout|source_unavailable|article_limit|topic_only|no_result|unknown_ref|refs|no_work|object|unknown_object|empty_decision|program_size|program_limit|parenthesis|function|unknown_symbol|nonfinite|assert_format|assignment|program_format|need_print_or_assert|expand_land|plot_taken|request_limit)$/.test(
     m,
   )
     ? m
@@ -155,6 +163,7 @@ export function fault(e) {
 }
 export async function perform(raw, w, db, send) {
   const d = validate(raw, w)
+  await extraTool(d, raw, w, db, send, key)
   if (d.tool === 'synth') {
     // Transpose only within the safe MIDI range.
     const step = Number.isInteger(raw.transpose) ? raw.transpose : 0

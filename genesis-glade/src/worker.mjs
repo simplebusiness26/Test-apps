@@ -1,3 +1,5 @@
+import { ledger } from './ledger.mjs'
+import { browse, develop } from './lab.mjs'
 import { birth, migrate, publicView, propose, enact, schema } from './state.mjs'
 import {
   model,
@@ -40,10 +42,26 @@ const permit = async (req, expected) => {
     (await hex(k.slice(7))) === expected
   )
 }
-const cap = (env) => Math.min(380, Math.max(0, Number(env.SHARE) || 0))
+const cap = (env) => Math.min(5000, Math.max(0, Number(env.SHARE) || 0))
+const resident = (env, slot) =>
+  stub(env.LIFE, slot === 2 ? 'glade-east-1' : 'glade-original-1')
+const pool = (env, b) =>
+  stub(env.SAFE, 'glade-ledger-v1')
+    .fetch('https://internal/pool', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...b,
+        external:
+          env.SHARE_DAY === day(Date.now()) ? Number(env.OTHER || 0) : 0,
+      }),
+    })
+    .then((r) => r.json())
 const stub = (ns, name) => ns.get(ns.idFromName(name))
 const archive = (env, path, init) =>
-  stub(env.SAFE, 'glade-safekeeping-v1').fetch('https://internal/' + path, init)
+  stub(
+    env.SAFE,
+    env.slot === 2 ? 'glade-east-safe-1' : 'glade-safekeeping-v1',
+  ).fetch('https://internal/' + path, init)
 const display = (w, now) => json(publicView(w, now))
 const since = (t) => Math.max(0, Number(t) || 0)
 async function save(tx, w, row) {
@@ -66,6 +84,14 @@ export class Vault {
   }
   async fetch(req) {
     const path = new URL(req.url).pathname
+    if (path === '/pool') {
+      const b = await req.json()
+      return this.db.transaction(async (tx) => {
+        const r = ledger(await tx.get('budget'), b, Date.now())
+        await tx.put('budget', r.s)
+        return json(r)
+      })
+    }
     if (path === '/push' && req.method === 'POST') {
       const pack = await req.json(),
         { w, row } = pack
@@ -100,7 +126,13 @@ export class Inhabitant {
   constructor(ctx, env) {
     this.ctx = ctx
     this.db = ctx.storage
-    this.env = env
+    this.slot =
+      ctx.id &&
+      env.LIFE &&
+      ctx.id.toString() === env.LIFE.idFromName('glade-east-1').toString()
+        ? 2
+        : 1
+    this.env = Object.assign(Object.create(env), { slot: this.slot })
   }
   async sync() {
     const db = this.db
@@ -153,6 +185,11 @@ export class Inhabitant {
       await db.transaction(async (tx) => {
         check(!(await tx.get('life')) && !(await tx.get('birthmark')), 'exists')
         const w = birth(now, cap(this.env))
+        w.slot = this.slot
+        if (this.slot === 2) {
+          w.site = 'lab'
+          w.tools = ['calculator', 'notebook']
+        }
         await tx.put('birthmark', { id: w.id, born: now })
         await this.commit(tx, w, { type: 'birth', at: now })
       })
@@ -162,6 +199,23 @@ export class Inhabitant {
     const old = await db.get('life')
     if (!old) return reject(503)
     const w = migrate(old)
+    if (p === '/exchange')
+      return json({
+        id: w.id,
+        name: w.name,
+        site: w.site,
+        goal: w.goal,
+        messages: w.messages?.slice(-3),
+        builds: w.builds?.slice(-3),
+      })
+    if (p === '/fork') {
+      const r = await db.get(key(Number(url.searchParams.get('id'))))
+      return json(
+        r?.public?.kind === 'develop'
+          ? r.public.work?.content?.files || null
+          : null,
+      )
+    }
     if (p === '/api/world') return display(w, now)
     if (p === '/api/history') {
       let before = Number(url.searchParams.get('before')) || w.seq + 1
@@ -183,6 +237,38 @@ export class Inhabitant {
     }
     if (p === '/owner') {
       const b = await req.json()
+      if (b.op === 'launchPair' && this.slot === 1) {
+        const r = await resident(this.env, 2).fetch(
+          'https://internal/commission',
+          { method: 'POST' },
+        )
+        return json({ started: r.ok }, r.ok ? 200 : 409)
+      }
+      if (b.op === 'labCheck') {
+        const result = await develop({
+          'main.js':
+            'function double(n){return n*2} function build(){return [{title:"Lab",text:String(double(21)),links:[["Again",0]]}]}',
+          'test.js':
+            'assert(double(6)===12);assert(Bezier(0,0,1,1)(0.5)===0.5);assert(typeof fetch==="undefined");print(double(21))',
+        })
+        return json(result.result)
+      }
+      if (b.op === 'readingCheck') {
+        try {
+          return json(
+            await browse(
+              b.service === 'visit'
+                ? {
+                    action: 'visit',
+                    url: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript',
+                  }
+                : { action: 'search', service: b.service, topic: 'geometry' },
+            ),
+          )
+        } catch (e) {
+          return json({ error: fault(e) })
+        }
+      }
       if (b.op === 'diagnostics') {
         const test = calculate('let a=2^5; assert a==32; print a')
         let source
@@ -217,6 +303,7 @@ export class Inhabitant {
               (x) =>
                 x &&
                 [
+                  'develop',
                   'art',
                   'music',
                   'write',
@@ -241,7 +328,19 @@ export class Inhabitant {
         return json({
           world: publicView(w, now),
           modules,
+          slot: this.slot,
+          plan: w.intent,
+          stats: w.totals,
           firsts: w.firsts || {},
+          ledger: this.env.PAIR
+            ? (
+                await pool(this.env, {
+                  slot: this.slot,
+                  day: day(now),
+                  op: 'status',
+                })
+              ).s
+            : null,
           tools: w.tools,
           requests: w.requests,
           replica: await db.get('copied'),
@@ -374,6 +473,13 @@ export class Inhabitant {
     const db = this.db,
       now = Date.now(),
       env = this.env
+    const other = env.PAIR ? resident(env, 3 - this.slot) : null
+    let peer
+    if (other)
+      try {
+        const r = await other.fetch('https://internal/exchange')
+        if (r.ok) peer = await r.json()
+      } catch {}
     const job = await db.transaction(async (tx) => {
       const stored = await tx.get('life')
       if (!stored || stored.paused) return
@@ -404,7 +510,8 @@ export class Inhabitant {
       if (w.budget.day !== day(now))
         w.budget = { day: day(now), cap: cap(env), used: 0, avg: w.budget.avg }
       w.budget.cap = cap(env)
-      const { messages, hold } = prompt(w, now)
+      w.slot = this.slot
+      const { messages, hold } = prompt({ ...w, peer }, now)
       if (w.budget.used + hold > w.budget.cap || reset(now) - now < 105000)
         return later(reset(now), 'daily_reserve')
       w.calls++
@@ -418,6 +525,29 @@ export class Inhabitant {
     if (!job) {
       await this.sync()
       return
+    }
+    const ticket = { day: day(now), slot: this.slot, call: job.w.calls }
+    if (env.PAIR) {
+      const permit = await pool(env, {
+        ...ticket,
+        op: 'reserve',
+        hold: job.hold,
+        prior: job.w.budget.used - job.hold,
+      })
+      if (!permit.allowed) {
+        await db.transaction(async (tx) => {
+          const w = await tx.get('life')
+          if (w.lease?.id !== ticket.call) return
+          w.budget.used -= job.hold
+          w.calls--
+          w.lease = null
+          w.issue = 'daily_reserve'
+          w.due = reset(now)
+          await tx.put('life', w)
+          await tx.setAlarm(w.due)
+        })
+        return
+      }
     }
     let usage,
       decision,
@@ -436,7 +566,16 @@ export class Inhabitant {
       const decoded = decode(body)
       stage = 'tool'
       if (actions.includes(decoded.action)) attempted = decoded.action
-      decision = await perform(decoded, job.w, db)
+      decision = await perform(
+        decoded,
+        {
+          ...job.w,
+          peer,
+          fetchShared: (id) =>
+            other.fetch('https://internal/fork?id=' + id).then((r) => r.json()),
+        },
+        db,
+      )
     } catch (e) {
       issue = fault(e)
     }
@@ -505,13 +644,21 @@ export class Inhabitant {
         public: published ?? null,
       })
     })
+    if (env.PAIR && day(at) === ticket.day)
+      await pool(env, {
+        ...ticket,
+        op: 'settle',
+        cost: cost.neurons,
+        quota: issue === 'quota',
+      })
     await this.sync()
   }
 }
 export default {
   async fetch(req, env) {
     const u = new URL(req.url),
-      p = u.pathname
+      p = u.pathname,
+      slot = u.searchParams.get('resident') === '2' ? 2 : 1
     if (p === '/internal/commission' || p === '/api/creator') {
       const setup = p === '/internal/commission'
       if (
@@ -526,7 +673,7 @@ export default {
       const body = await req.text()
       if (body.length > 4096) return reject(413)
       try {
-        return await stub(env.LIFE, 'glade-original-1').fetch(
+        return await resident(env, slot).fetch(
           'https://internal/' + (setup ? 'commission' : 'owner'),
           { method: 'POST', body },
         )
@@ -543,9 +690,11 @@ export default {
         model,
         enabled: env.ENABLED === '1',
         share: cap(env),
+        pair: !!env.PAIR,
       })
     if (['/api/world', '/api/history'].includes(p)) {
       const canonical = new URL(u.origin + p)
+      if (slot === 2) canonical.searchParams.set('resident', '2')
       if (p === '/api/history' && u.searchParams.has('before')) {
         const n = u.searchParams.get('before')
         if (!/^\d{1,10}$/.test(n)) return reject(400)
@@ -554,11 +703,31 @@ export default {
       const edge = globalThis.caches?.default
       const cached = await edge?.match(canonical.toString())
       if (cached) return cached
-      const reply = await stub(env.LIFE, 'glade-original-1').fetch(
-        canonical.toString(),
-      )
+      const reply = await resident(env, slot).fetch(canonical.toString())
       if (!reply.ok) return reply
-      const out = new Response(reply.body, {
+      let stream = reply.body
+      if (env.PAIR && p === '/api/world') {
+        const a = await reply.json()
+        const r = await resident(env, 3 - slot).fetch(
+          'https://internal/api/world',
+        )
+        if (r.ok) {
+          const other = await r.json()
+          a.other = {
+            name: other.name,
+            id: other.id,
+            slot: 3 - slot,
+            site: other.site,
+            activity: other.activity,
+            look: other.look,
+            objects: other.objects,
+            land: other.land,
+            born: other.born,
+          }
+        }
+        stream = JSON.stringify(a)
+      }
+      const out = new Response(stream, {
         headers: {
           ...headers,
           'Content-Type': 'application/json',

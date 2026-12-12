@@ -1,0 +1,42 @@
+import { check } from './tools.mjs'
+import { day } from './brain.mjs'
+// Global serial point. Unknown outcomes retain their full reservation until UTC reset.
+export function ledger(old, b, now) {
+  const today = day(now)
+  check(b.day === today, 'expired')
+  const s =
+    old?.day === today
+      ? old
+      : { day: today, used: [0, 0], external: 0, pending: {}, total: 0 }
+  const i = b.slot - 1
+  check(i === 0 || i === 1, 'invalid')
+  s.external = Math.max(s.external, b.external || 0)
+  const id = i + '-' + b.call
+  if (b.op === 'reserve') {
+    check(Number.isFinite(b.hold) && b.hold > 0 && !s.pending[id], 'duplicate')
+    for (const [key, p] of Object.entries(s.pending))
+      if (p.i === i && p.call < b.call) {
+        s.used[i] += p.hold
+        delete s.pending[key]
+      }
+    s.used[i] = Math.max(s.used[i], b.prior)
+    const outstanding = Object.values(s.pending).reduce((n, o) => n + o.hold, 0)
+    if (
+      s.used[i] + b.hold > 5000.00001 ||
+      s.used[0] + s.used[1] + s.external + outstanding + b.hold > 10000
+    )
+      return { allowed: false, s }
+    s.pending[id] = { i, hold: b.hold, call: b.call }
+  } else if (b.op === 'settle') {
+    check(s.pending[id] && b.cost >= 0 && Number.isFinite(b.cost), 'missing')
+    delete s.pending[id]
+    s.used[i] += b.cost
+    if (b.quota) s.external = 10000
+  }
+  s.total =
+    s.used[0] +
+    s.used[1] +
+    s.external +
+    Object.values(s.pending).reduce((n, o) => n + o.hold, 0)
+  return { allowed: true, s }
+}

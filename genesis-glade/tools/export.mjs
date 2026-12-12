@@ -16,7 +16,7 @@ globalThis.FileReader = class {
     this.onloadend?.()
   }
 }
-const { rig, pose } = inhabitant()
+const { rig, pose } = inhabitant({}, Number(process.argv[2] || 1))
 const clips = []
 for (const [kind, seconds] of Object.entries({
   observe: 5,
@@ -77,7 +77,10 @@ const file = await new GLTFExporter().parseAsync(rig, {
   animations: clips,
   onlyVisible: false,
 })
-writeFileSync('assets/Glade.glb', Buffer.from(file))
+writeFileSync(
+  process.argv[2] === '2' ? 'assets/East.glb' : 'assets/Glade.glb',
+  Buffer.from(file),
+)
 console.log(
   file.byteLength,
   clips.map((c) => [c.name, c.tracks.length]),
