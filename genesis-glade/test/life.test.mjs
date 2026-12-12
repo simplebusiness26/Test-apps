@@ -307,3 +307,29 @@ test('notebook normalises optional event numbers and free text without assuming 
   assert.equal(c.rejectedDrafts.page.text, 'Rejected draft')
   assert(!JSON.stringify(enact(w, c, 12400)).includes('Rejected draft'))
 })
+test('first private records, first shared records and operator work remain distinct', async () => {
+  const w = birth(500, 380)
+  propose(w, { op: 'request', text: 'Add a calculator' })
+  assert.equal(w.firsts, undefined)
+  let now = 1100
+  for (const [action, share] of [
+    ['diary', false],
+    ['write', false],
+    ['request', true],
+    ['write', true],
+    ['diary', true],
+    ['diary', true],
+  ]) {
+    const d = await perform({ ...candidate, action, share }, w, {})
+    enact(w, d, now++)
+    w.seq++
+  }
+  assert.equal(w.firsts.diary.id, 1)
+  assert.equal(w.firsts.creation.id, 2)
+  assert.equal(w.firsts.request.id, 3)
+  const view = publicView(w, now)
+  assert.equal(view.firsts, undefined)
+  assert.equal(view.milestones.diary.id, 5)
+  assert.equal(view.milestones.creation.id, 4)
+  assert.equal(view.milestones.request, undefined)
+})

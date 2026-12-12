@@ -241,6 +241,7 @@ export class Inhabitant {
         return json({
           world: publicView(w, now),
           modules,
+          firsts: w.firsts || {},
           tools: w.tools,
           requests: w.requests,
           replica: await db.get('copied'),

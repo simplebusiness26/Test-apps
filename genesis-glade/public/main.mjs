@@ -522,13 +522,52 @@ async function archive(tab, ref) {
   open(tab)
   const input = node('input')
   input.type = 'search'
+  if (tab === 'Life' && !ref && world) {
+    const firsts = world.milestones || {}
+    const labels = {
+      diary: 'First shared diary page',
+      creation: 'First shared creation',
+      project: 'First completed public project',
+      style: 'First new look',
+      rename: 'First change of name',
+      research: 'First research visit',
+    }
+    const ledger = node('div', null, 'details')
+    ledger.append(
+      node('small', 'Milestones'),
+      node(
+        'p',
+        'Born ' + when(world.born) + ' · ' + world.count + ' decisions',
+      ),
+    )
+    for (const [key, label] of Object.entries(labels)) {
+      const e = firsts[key]
+      if (e)
+        ledger.append(
+          button(
+            label + ' · #' + e.id,
+            () =>
+              archive(
+                key === 'diary'
+                  ? 'Diary'
+                  : ['creation', 'project'].includes(key)
+                    ? 'Creations'
+                    : 'Life',
+                e.id,
+              ),
+            'subtle',
+          ),
+        )
+    }
+    body.append(ledger)
+  }
   input.placeholder = 'Search ' + tab.toLowerCase()
   input.setAttribute('aria-label', input.placeholder)
   const results = node('section'),
     more = button('Earlier entries', () => loadMore()),
     message = node('p', 'Reading the archive…', 'muted')
   let entries = [],
-    next = null,
+    next = ref ? ref + 1 : null,
     done = false
   body.append(input, results, message, more)
   more.hidden = true

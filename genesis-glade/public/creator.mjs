@@ -124,6 +124,32 @@ export function creator({
           w.schema,
       ),
     )
+    const checks = {
+      diary: 'Diary page',
+      creation: 'Creation',
+      project: 'Completed project',
+      request: 'Request from inhabitant',
+      style: 'Appearance choice',
+      research: 'Research',
+      rename: 'Renaming',
+    }
+    const report = node('details')
+    report.append(node('summary', 'Independent activity · first records'))
+    for (const [id, title] of Object.entries(checks)) {
+      const first = s.firsts?.[id]
+      report.append(
+        node(
+          'p',
+          title +
+            ' · ' +
+            (first
+              ? '#' + first.id + ' · ' + when(first.at)
+              : 'Not recorded yet'),
+          'muted',
+        ),
+      )
+    }
+    info.append(report)
     const act = async (op, args, msg) => {
       try {
         await call(op, args)

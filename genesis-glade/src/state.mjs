@@ -68,6 +68,7 @@ export function publicView(w, at) {
   } = w
   return {
     latestArt: w.latestArt,
+    milestones: w.sharedFirsts,
     id,
     born,
     seq,
@@ -197,6 +198,27 @@ export function enact(w, d, now) {
       tool: d.tool,
       analysis: d.analysis,
     }
+  // Derived from validated actions within the same checkpoint. No additional
+  // AI call, polling job, content generation or retrospective guesses.
+  const firsts = (w.firsts ??= {})
+  const sharedFirsts = (w.sharedFirsts ??= {})
+  const stamp = { id, at: now }
+  for (const item of [d, ...(d.pages || [])]) {
+    const keys = []
+    if (item.kind === 'diary') keys.push('diary')
+    if (works.includes(item.kind)) {
+      keys.push('creation')
+      if (item.done && item.project) keys.push('project')
+    }
+    if (['request', 'style', 'rename', 'research'].includes(item.kind))
+      keys.push(item.kind)
+    for (const k of keys) {
+      firsts[k] ??= stamp
+      if (item.share || ['style', 'rename', 'research'].includes(k)) {
+        if (k !== 'request') sharedFirsts[k] ??= stamp
+      }
+    }
+  }
   const start = position(w, from),
     end = position(w, d.site)
   const distance = Math.hypot(start[0] - end[0], start[1] - end[1])
