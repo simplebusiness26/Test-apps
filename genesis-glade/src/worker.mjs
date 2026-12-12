@@ -198,6 +198,45 @@ export class Inhabitant {
         }
         return json({ test, source })
       }
+      if (b.op === 'works') {
+        const before = Math.min(w.seq + 1, Number(b.before) || w.seq + 1)
+        check(Number.isSafeInteger(before) && before >= 1, 'range')
+        const rows = Array.from(
+          (
+            await db.list({
+              prefix: 'event:',
+              end: key(before),
+              reverse: true,
+              limit: 24,
+            })
+          ).values(),
+        )
+        const creations = rows.flatMap(({ id, at, decision: d }) =>
+          [d, ...(d?.pages || [])]
+            .filter(
+              (x) =>
+                x &&
+                [
+                  'art',
+                  'music',
+                  'write',
+                  'invention',
+                  'code',
+                  'model',
+                ].includes(x.kind),
+            )
+            .map(({ kind, content, title, share, done, project }) => ({
+              id,
+              at,
+              kind,
+              work: { title, content, done, project, share },
+            })),
+        )
+        return json({
+          creations,
+          before: rows.length === 24 ? rows.at(-1).id : null,
+        })
+      }
       if (b.op === 'status')
         return json({
           world: publicView(w, now),
@@ -263,6 +302,30 @@ export class Inhabitant {
           check(!current.lease && w.seq === current.seq, 'busy')
           const v = migrate(current),
             row = propose(v, b)
+          // An installation can notify the inhabitant once per UTC day. No direct
+          // inference, no interrupting a chosen pause and no bypass of budget checks.
+          if (row.module && ['installed', 'resolved'].includes(row.type)) {
+            v.newEquipment = row.module
+            const last = v.activity && (await tx.get(key(v.activity.id)))
+            const restUntil =
+              v.restUntil ??
+              (v.activity?.start || 0) +
+                Math.max(
+                  v.activity?.travel || 0,
+                  (last?.decision?.minutes || 0) * 60000,
+                )
+            if (
+              !v.paused &&
+              !v.issue &&
+              v.activity?.kind !== 'sleep' &&
+              v.notified !== day(now) &&
+              restUntil <= now &&
+              v.budget.used + 100 < v.budget.cap
+            ) {
+              v.notified = day(now)
+              v.due = Math.min(v.due, now + 12000)
+            }
+          }
           if (!v.paused) v.due = Math.max(now + 1500, v.due)
           await this.commit(tx, v, {
             at: now,

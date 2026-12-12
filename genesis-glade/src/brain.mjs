@@ -1,5 +1,13 @@
 import { sense, stations, weather, tools as extensionKinds } from './places.mjs'
-import { validate, calculate, research, check, str } from './tools.mjs'
+import {
+  validate,
+  calculate,
+  research,
+  check,
+  str,
+  works,
+  plain,
+} from './tools.mjs'
 export const model = '@cf/google/gemma-4-26b-a4b-it'
 export const day = (t) => new Date(t).toISOString().slice(0, 10)
 export const reset = (t) => Date.parse(day(t) + 'T00:00:00Z') + 86400000 + 12000
@@ -37,7 +45,14 @@ walk/run/sit/sleep/observe at site.
 diary: title, content (your reflections on actual prior events, thoughts and ambitions only), refs (array of actual work IDs if relevant), share boolean (default private).
 Works: title, content, optional project (same title across sessions), done true when finished, share true for public. write (story, book chapter or document), invention (design), art (object with background and shapes. Colours #rrggbb. Shapes are objects with type,color,x,y plus circle r, rect w,h or line x2,y2,width. 0..100), music (array of [MIDI pitch 21..108,beats 0.125..4]), model (array of [box|sphere|cylinder|cone,"#rrggbb",x,y,z,width,height,depth], coords -4..4, sizes 0.05..5), code (numeric sandbox program string: let a = 2 ^ 3; assert a == 8; print a. + - * / % ^ sin cos sqrt floor round abs pi only).
 research: topic (2-72 letters and spaces, public Wikipedia). recall: ref (prior record ID). request: title and content explaining a missing capability and why. style: content object with any fur,accent,eyes,coat hex, ears,size,roundness,eyeSize 0.65..1.35, hat none/beret/sprout/flower/star, wear none/scarf/vest/cape. rename: new name. place: content tree/flower/bench/lantern/pond. move_object: content site ID of installed object. ${w.tools.length ? 'Extra tools: ' + w.tools.map((t) => t + ' (' + extensionKinds[t] + ': ' + { poetry: 'line word counts', calculator: 'expression to print', synth: 'transpose semitones -24..24', sculpture: 'mirror x', blueprint: 'list dimensions', notebook: 'reading time' }[t] + ')').join(', ') : ''}
-Keep the whole reply under 480 tokens. Use only keys needed.`
+${
+  w.tools.includes('notebook')
+    ? `You have a pocket notebook wherever you go. At this moment decide for yourself whether to keep a diary page, make a small original work, both or neither. This needn't interrupt your chosen activity. Optional additional keys:
+"page":{"title":"...","content":"...","share":true or false,"event":number of one actual past experience from latest}. Use your own words and keep it grounded in that experience. Never include private notes or claim unfinished work as done.
+"piece":{"action":"write" or "art" or "music" or "code" or "invention","title":"...","content":your actual original creation in its required format,"share":true or false,"done":true or false}. No placeholder text. Omit either key if you prefer. All sharing is your own choice.`
+    : ''
+}
+Keep the whole reply under 500 tokens. Use only keys needed.`
   const snap = {
     time: new Date(now).toISOString(),
     surroundings: sense(w, now),
@@ -51,6 +66,8 @@ Keep the whole reply under 480 tokens. Use only keys needed.`
     preference: w.preference,
     relationship: w.relationship,
     latest: w.recent.slice(-5),
+    recentPages: w.pages?.slice(-3),
+    newEquipment: w.newEquipment,
     lastFailure: w.issue || undefined,
     openProjects: w.projects.slice(-4),
     requests: w.requests
@@ -190,7 +207,67 @@ export async function perform(raw, w, db, send) {
   }
   for (const n of d.refs) {
     const row = await db.get(key(n))
-    check(row?.decision?.title && (!d.share || row.public?.work), 'no_work')
+    check(
+      (works.includes(row?.decision?.kind) && (!d.share || row.public?.work)) ||
+        row?.decision?.pages?.some(
+          (x) => works.includes(x.kind) && (!d.share || x.share),
+        ),
+      'no_work',
+    )
+  }
+  if (w.tools.includes('notebook')) {
+    const pages = []
+    for (const k of ['page', 'piece']) {
+      const input = raw[k]
+      if (!plain(input)) continue
+      try {
+        const kind = k === 'page' ? 'diary' : input.action
+        check(
+          k === 'page'
+            ? d.kind !== 'diary' &&
+                w.recent.some((r) => r.id === input.event && r.site)
+            : ['write', 'invention', 'music', 'art', 'code'].includes(kind) &&
+                !works.includes(d.kind),
+          'page_type',
+        )
+        const v = validate(
+          {
+            action: kind,
+            title: input.title,
+            content: input.content,
+            share: input.share,
+            done: input.done,
+            project: input.project,
+            name: d.name,
+            identity: d.identity,
+            goal: d.goal,
+            memory: d.memory,
+          },
+          w,
+        )
+        if (kind === 'code') v.content = calculate(v.content)
+        if (typeof v.content === 'string')
+          check(
+            v.content !== '...' &&
+              v.content !== d.memory &&
+              v.content !== w.memory,
+            'page_content',
+          )
+        pages.push({
+          kind,
+          title: v.title,
+          content: v.content,
+          share: v.share,
+          done: v.done,
+          project: v.project,
+          refs: [],
+          ...(k === 'page' ? { event: input.event } : {}),
+        })
+      } catch {
+        d.pageError = 'invalid_' + k
+      }
+    }
+    if (pages.length) d.pages = pages
   }
   return d
 }

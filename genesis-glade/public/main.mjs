@@ -40,7 +40,9 @@ const stage = $('stage'),
   panel = $('panel'),
   body = $('body'),
   menu = $('menu')
-let world,
+let replay,
+  replayTimer,
+  world,
   render,
   offset = 0,
   noticeTimer,
@@ -227,6 +229,40 @@ $('record').onclick = () => {
     notice('Recording unavailable here. Use screen recording in vertical mode.')
   }
 }
+function returnLive() {
+  replay = null
+  clearTimeout(replayTimer)
+  if (world) render?.change(world)
+  $('signal').style.cursor = ''
+  $('signal').removeAttribute('role')
+  $('signal').removeAttribute('tabindex')
+  clock()
+}
+function watchRoute(e) {
+  if (!world || !render || !e.activity?.travel) return
+  panel.close()
+  setMode('Follow')
+  clearTimeout(replayTimer)
+  replay = e
+  const start = Date.now()
+  render.change({
+    ...world,
+    serverTime: start,
+    site: e.site,
+    activity: { ...e.activity, start },
+  })
+  $('signal').setAttribute('role', 'button')
+  $('signal').setAttribute('tabindex', '0')
+  $('signal').style.cursor = 'pointer'
+  replayTimer = setTimeout(returnLive, e.activity.travel + 900)
+  clock()
+}
+$('signal').onclick = () => {
+  if (replay) returnLive()
+}
+$('signal').onkeydown = (e) => {
+  if (replay && e.key === 'Enter') returnLive()
+}
 function clock() {
   let at = Date.now() + offset
   $('time').textContent = new Date(at).toLocaleTimeString('en-GB', {
@@ -241,6 +277,13 @@ function clock() {
   if (cel.dataset.icon !== glyph) {
     cel.dataset.icon = glyph
     icon(cel, glyph)
+  }
+  if (replay) {
+    $('signal').textContent = 'Replay · Exit'
+    $('signal').classList.remove('online')
+    $('day').textContent = 'Route #' + replay.id
+    $('activity').textContent = where(replay.from) + ' → ' + where(replay.site)
+    return
   }
   const act = world.activity,
     ok = Date.now() - lastFetch < 60000 && !world.paused
@@ -354,6 +397,24 @@ function card(e, tab) {
             .join(' · '),
         ),
       )
+    if (e.activity?.travel > 0)
+      a.append(
+        button('Replay route from ' + where(e.from), () => watchRoute(e)),
+        node(
+          'p',
+          'Reconstructed from the recorded route and duration in the current world.',
+          'muted',
+        ),
+      )
+    if (e.pages)
+      for (const p of e.pages)
+        a.append(
+          button(
+            p.title,
+            () => archive(p.kind === 'diary' ? 'Diary' : 'Creations', e.id),
+            'subtle',
+          ),
+        )
     if (e.module) a.append(node('p', e.module))
     if (e.sources)
       for (const src of e.sources) {
@@ -376,6 +437,8 @@ function card(e, tab) {
   if (!work) return a
   const x = work.content
   a.append(node('h3', work.title))
+  if (work.event)
+    a.append(node('p', 'Reflecting on event #' + work.event, 'muted'))
   if (e.kind !== 'diary')
     a.append(
       node(
@@ -488,7 +551,17 @@ async function archive(tab, ref) {
     try {
       do {
         const page = await history(next)
-        entries.push(...page.entries)
+        for (const row of page.entries) {
+          entries.push(row)
+          if (tab !== 'Life')
+            for (const page of row.pages || [])
+              entries.push({
+                id: row.id,
+                at: row.at,
+                kind: page.kind,
+                work: page,
+              })
+        }
         next = page.before
         done = !next
       } while (ref && next && next > ref && entries.length < 300)
@@ -511,7 +584,8 @@ document
       (b.onclick = () =>
         b.dataset.tab === 'Watch' ? setMode('Follow') : archive(b.dataset.tab)),
   )
-const admin = () => creator({ body, node, button, open, download, when })
+const admin = () =>
+  creator({ body, node, button, open, download, when, workCard: card })
 async function update() {
   if (document.hidden) return
   try {
@@ -523,7 +597,7 @@ async function update() {
     world = s
     $('name').textContent = s.name || 'Unnamed'
     clock()
-    render?.change(s)
+    if (!replay) render?.change(s)
     if (s.seq > latest && !s.activity?.painting) {
       latest = s.seq
       if (s.latestArt) render?.art(s.latestArt)
@@ -548,6 +622,7 @@ try {
 }
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (replay) returnLive()
     vertical(false)
     menu.hidden = true
   }

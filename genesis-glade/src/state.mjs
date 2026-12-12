@@ -106,6 +106,24 @@ export function enact(w, d, now) {
   if (!w.name || w.name !== d.name || w.identity !== d.identity)
     Object.assign(p, { name: d.name, identity: d.identity })
   if (w.goal !== d.goal) p.goal = d.goal
+  delete w.newEquipment
+  if (d.pages?.length) {
+    const sharedPages = d.pages.filter((x) => x.share)
+    if (sharedPages.length) p.pages = sharedPages
+    for (const page of d.pages) {
+      w.pages = [
+        ...(w.pages || []).slice(-7),
+        { id, title: page.title, kind: page.kind, shared: page.share },
+      ]
+      if (page.kind === 'art' && page.share) w.latestArt = page.content
+      if (page.project && page.kind !== 'diary') {
+        w.projects = w.projects
+          .filter((x) => x.project !== page.project)
+          .slice(-15)
+        if (!page.done) w.projects.push({ project: page.project, last: id })
+      }
+    }
+  }
   if (d.preference) w.preference = d.preference
   if (d.relationship) w.relationship = d.relationship
   w.reading = ''
@@ -207,8 +225,15 @@ export function enact(w, d, now) {
   })
   w.recent = [
     ...w.recent.slice(-7),
-    { id, kind, site: d.site, title: d.title, result: result || 'saved' },
+    {
+      id,
+      kind,
+      site: d.site,
+      title: d.title,
+      result: result || d.pageError || 'saved',
+    },
   ]
+  w.restUntil = now + Math.max(p.travel, 60000 * d.minutes)
   return p
 }
 export function propose(w, body) {

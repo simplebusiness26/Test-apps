@@ -1,5 +1,13 @@
 let key = ''
-export function creator({ body, node, button, open, download, when }) {
+export function creator({
+  body,
+  node,
+  button,
+  open,
+  download,
+  when,
+  workCard,
+}) {
   async function call(op, arg = {}) {
     const res = await fetch('/api/creator', {
       method: 'POST',
@@ -226,6 +234,40 @@ export function creator({ body, node, button, open, download, when }) {
         'p',
         'Checkpoints preserve history. Version changes travel through the deployment bridge. This console cannot overwrite a later life with an earlier one.',
         'muted',
+      ),
+      button(
+        'View saved creations',
+        async () => {
+          open('Saved creations')
+          const list = node('section')
+          let before
+          const more = button('Older records', async () => {
+            more.disabled = true
+            try {
+              const result = await call('works', { before })
+              for (const e of result.creations)
+                list.append(
+                  node('small', e.work.share ? 'Public' : 'Private'),
+                  workCard(e, 'Creations'),
+                )
+              if (!list.children.length && !result.before)
+                list.append(node('p', 'No creations have been saved yet.'))
+              before = result.before
+              more.hidden = !before
+            } catch {
+              more.textContent = 'Retry'
+            } finally {
+              more.disabled = false
+            }
+          })
+          body.append(
+            button('Back to console', () => dashboard(), 'subtle'),
+            list,
+            more,
+          )
+          more.click()
+        },
+        'subtle',
       ),
       button('Save checkpoint', () =>
         act('checkpoint', {}, 'Checkpoint saved.'),

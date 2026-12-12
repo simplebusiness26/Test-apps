@@ -236,3 +236,47 @@ test('normalises one nested decision without inferring a verb or expanding autho
     ),
   )
 })
+
+test('pocket notebook keeps voluntary pages separate from movement, never publishes private writing', async () => {
+  const w = birth(12345, 380)
+  const d = await perform(candidate, w, {})
+  enact(w, d, 12360)
+  w.seq++
+  const withBook = {
+    ...candidate,
+    action: 'walk',
+    site: 'forest',
+    page: { title: 'Fixture page', event: 1, content: 'A test reflection.' },
+    piece: {
+      action: 'music',
+      title: 'Test notes',
+      content: [60, 65],
+      share: true,
+    },
+  }
+  assert.equal((await perform(withBook, w, {})).pages, undefined)
+  propose(w, { op: 'install', module: 'notebook' })
+  const note = await perform(withBook, w, {})
+  assert.equal(note.pages.length, 2)
+  const saved = enact(w, note, 12400)
+  assert.equal(saved.pages.length, 1)
+  assert.equal(saved.pages[0].kind, 'music')
+  assert(!JSON.stringify(saved).includes('test reflection'))
+  assert.equal(saved.kind, 'walk')
+  const bad = await perform(
+    {
+      ...withBook,
+      page: { ...withBook.page, event: 9999 },
+      piece: { action: 'deploy' },
+    },
+    w,
+    {},
+  )
+  assert.equal(bad.pages, undefined)
+  const page = await perform(
+    { ...withBook, page: { ...withBook.page, share: true } },
+    w,
+    {},
+  )
+  assert.equal(page.pages[0].event, 1)
+})

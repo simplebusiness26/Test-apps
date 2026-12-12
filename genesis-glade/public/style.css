@@ -591,3 +591,7 @@ pre {
     padding: 0 7px;
   }
 }
+#signal[role='button'] {
+  pointer-events: auto;
+  cursor: pointer;
+}
