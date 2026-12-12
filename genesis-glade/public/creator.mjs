@@ -174,6 +174,27 @@ export function creator({
       )
     }
     info.append(report)
+    if (s.stats)
+      report.append(
+        node(
+          'p',
+          s.stats.discoveries +
+            ' sources · ' +
+            s.stats.revisions +
+            ' builds · ' +
+            s.stats.checks +
+            ' checks · ' +
+            s.stats.sharedIdeas +
+            ' messages · ' +
+            (s.reviewCount || 0) +
+            ' reflections',
+        ),
+      )
+    if (s.interests?.length)
+      report.append(
+        node('p', 'Interests · ' + s.interests.map((x) => x.topic).join(', ')),
+      )
+
     if (s.ledger)
       info.append(
         node(

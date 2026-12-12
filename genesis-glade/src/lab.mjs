@@ -13,16 +13,18 @@ export async function runJS(files, wasm = globalThis.GLADE_ENGINE) {
     interruptHandler: () => ++turns > 10,
   })
   try {
-    const code = `"use strict";const Bezier=(function(){const module={};${easing};return module.exports})();const logs=[];let checks=0;function print(...a){if(logs.length<10)logs.push(a.join(' ').slice(0,200))} const console={log:print};function assert(test,label='assertion'){if(!test)throw Error(label);checks++}
+    const code = `"use strict";const Bezier=(function(){const module={};${easing};return module.exports})();const {print,assert,report}=(()=>{let checks=0;const logs=[],encode=JSON.stringify;return {print(...a){if(logs.length<10)logs.push(a.join(' ').slice(0,200))},assert(test,label='assertion'){if(!test)throw Error(label);checks++},report(pages){return encode({__proto__:null,logs,checks,pages}).slice(0,6400)}}})();const console={log:print};
 ${files['lib.js'] || ''}
 ${files['main.js'] || ''}
 ${files['test.js'] || ''}
-JSON.stringify({logs,checks,pages:typeof build==='function'?build():null}).slice(0,6400)`
+report(typeof build==='function'?build():null)`
     const h = vm.evalCode(code, 'project.js')
     try {
       const o = JSON.parse(h.toString())
       check(
-        Array.isArray(o.logs) && Number.isSafeInteger(o.checks),
+        Array.isArray(o.logs) &&
+          o.logs.every((x) => typeof x === 'string') &&
+          Number.isSafeInteger(o.checks),
         'program_format',
       )
       if (o.pages != null) {
@@ -49,7 +51,7 @@ JSON.stringify({logs,checks,pages:typeof build==='function'?build():null}).slice
           }
         })
       }
-      return { status: 'ran', ...o }
+      return { status: 'ran', logs: o.logs, checks: o.checks, pages: o.pages }
     } finally {
       h.dispose()
     }

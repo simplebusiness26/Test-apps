@@ -687,9 +687,13 @@ async function update() {
       const pair = [s, s.other].sort((a, b) => a.slot - b.slot)
       tabs.replaceChildren(
         ...pair.map((p) => {
-          const b = button(p.name || 'Unnamed', () => {
-            if (slot !== p.slot) location.assign('/?resident=' + p.slot)
-          })
+          const b = button(
+            (p.name || 'Unnamed') +
+              (s.name === s.other.name ? (p.slot === 1 ? ' · W' : ' · E') : ''),
+            () => {
+              if (slot !== p.slot) location.assign('/?resident=' + p.slot)
+            },
+          )
           b.setAttribute('aria-pressed', String(slot === p.slot))
           return b
         }),

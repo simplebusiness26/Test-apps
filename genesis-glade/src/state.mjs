@@ -127,6 +127,8 @@ export function enact(w, d, now) {
       }
     }
   }
+  if (d.identityReview) w.reviewedIdentity = id
+  if (d.insight) w.reviewCount = (w.reviewCount || 0) + 1
   if (d.preference) w.preference = d.preference
   if (d.relationship) w.relationship = d.relationship
   w.reading = ''
@@ -209,6 +211,7 @@ export function enact(w, d, now) {
   const stamp = { id, at: now }
   for (const item of [d, ...(d.pages || [])]) {
     const keys = []
+    if (['search', 'visit'].includes(item.kind)) keys.push('research')
     if (item.kind === 'diary') keys.push('diary')
     if (works.includes(item.kind)) {
       keys.push('creation')

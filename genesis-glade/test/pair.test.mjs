@@ -140,3 +140,62 @@ test('workerd two different lives, re-commission blocked, two replicas, independ
   const lab = await (await call({ op: 'labCheck' })).json()
   assert.equal(lab.checks, 3, JSON.stringify(lab))
 })
+test('private self selection, explicit review, independent goals and voluntary reply', async () => {
+  const w = birth(30, 5000)
+  w.slot = 2
+  w.peer = {
+    born: 10,
+    name: 'OtherResident',
+    messages: [{ id: 1, content: 'Keep this private' }],
+  }
+  assert(!prompt(w, 40).messages[0].content.includes('OtherResident'))
+  w.name = 'OtherResident'
+  w.goal = 'same'
+  w.identity = 'testing'
+  assert.match(prompt(w, 50).messages[0].content, /Independent identity review/)
+  const d = await perform(
+    {
+      action: 'message',
+      content: 'Own response',
+      replyTo: 1,
+      goal: 'different',
+      memory: 'fixture',
+      interest: 'history',
+    },
+    w,
+    {},
+  )
+  const p = enact(w, d, 60)
+  assert(w.reviewedIdentity)
+  assert.equal(w.name, 'OtherResident')
+  assert.equal(w.answered, 1)
+  assert(!JSON.stringify(p).includes('Own response'))
+  assert.equal(w.interests[0].topic, 'history')
+})
+test('project forks require a published ID, preserve source, and run independently', async () => {
+  const w = birth(50, 5000)
+  const old = globalThis.GLADE_ENGINE
+  globalThis.GLADE_ENGINE = wasm
+  try {
+    const base = { 'main.js': 'function sum(a,b){return a+b}' }
+    w.peer = { id: 'other', builds: [{ id: 3 }] }
+    w.fetchShared = async () => base
+    const raw = {
+      action: 'develop',
+      title: 'test',
+      name: 'Fixture',
+      identity: 'Fixture',
+      goal: 'test',
+      memory: 'fixture',
+      fork: 3,
+      content: { 'test.js': 'assert(sum(3,4)===7)' },
+    }
+    await assert.rejects(perform({ ...raw, fork: 4 }, w, {}))
+    const d = await perform(raw, w, {})
+    assert.equal(d.content.result.checks, 1)
+    assert.equal(d.parent.life, 'other')
+    assert.equal(base['test.js'], undefined)
+  } finally {
+    globalThis.GLADE_ENGINE = old
+  }
+})

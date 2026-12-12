@@ -11,6 +11,8 @@ export function ledger(old, b, now) {
   const i = b.slot - 1
   check(i === 0 || i === 1, 'invalid')
   s.external = Math.max(s.external, b.external || 0)
+  if (b.seed)
+    for (let k = 0; k < 2; k++) s.used[k] = Math.max(s.used[k], b.seed[k])
   const id = i + '-' + b.call
   if (b.op === 'reserve') {
     check(Number.isFinite(b.hold) && b.hold > 0 && !s.pending[id], 'duplicate')

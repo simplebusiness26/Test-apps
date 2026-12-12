@@ -51,6 +51,10 @@ const pool = (env, b) =>
       method: 'POST',
       body: JSON.stringify({
         ...b,
+        seed:
+          env.SHARE_DAY === day(Date.now())
+            ? [Number(env.PRIOR || 0), Number(env.EAST_PRIOR || 0)]
+            : null,
         external:
           env.SHARE_DAY === day(Date.now()) ? Number(env.OTHER || 0) : 0,
       }),
@@ -204,7 +208,7 @@ export class Inhabitant {
         id: w.id,
         name: w.name,
         site: w.site,
-        goal: w.goal,
+        born: w.born,
         messages: w.messages?.slice(-3),
         builds: w.builds?.slice(-3),
       })
@@ -252,6 +256,29 @@ export class Inhabitant {
             'assert(double(6)===12);assert(Bezier(0,0,1,1)(0.5)===0.5);assert(typeof fetch==="undefined");print(double(21))',
         })
         return json(result.result)
+      }
+      if (b.op === 'linkCheck') {
+        try {
+          const [first] = await browse({
+            action: 'visit',
+            url: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript',
+          })
+          for (const l of first.links
+            .filter((x) => x.url.includes('/docs/'))
+            .slice(0, 3)) {
+            try {
+              const [followed] = await browse({ action: 'visit', url: l.url })
+              return json({
+                from: first.url,
+                to: followed.url,
+                characters: followed.excerpt.length,
+              })
+            } catch {}
+          }
+          return json({ error: 'no followable result' })
+        } catch (e) {
+          return json({ error: fault(e) })
+        }
       }
       if (b.op === 'readingCheck') {
         try {
@@ -331,6 +358,8 @@ export class Inhabitant {
           slot: this.slot,
           plan: w.intent,
           stats: w.totals,
+          interests: w.interests,
+          reviewCount: w.reviewCount,
           firsts: w.firsts || {},
           ledger: this.env.PAIR
             ? (
