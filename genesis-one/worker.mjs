@@ -21,7 +21,7 @@ export class One {
    const w=await tx.get('world')??create(now);advance(w,now);
    if(w.pending){w.nextDue=w.pending.end;await tx.put('world',w);return {next:w.nextDue};}
    if(this.env.INFERENCE_ENABLED!=='1'||!this.env.AI){w.status='Inference disabled: awaiting free-plan verification';w.nextDue=now+SLOT;await tx.put('world',w);return {next:w.nextDue};}
-   if(!reserve(w,now)){w.status='Waiting for quota or previous inference';w.nextDue=now+SLOT;await tx.put('world',w);return {next:w.nextDue};}
+   if(!reserve(w,now,24)){w.status='Waiting for quota or previous inference';w.nextDue=now+SLOT;await tx.put('world',w);return {next:w.nextDue};}
    w.status='Requesting model decision';w.nextDue=now+SLOT;
    await tx.put('world',w);return {id:w.lease.id,messages:prompt(w),next:w.nextDue};
   });
@@ -29,7 +29,7 @@ export class One {
   let decision=null,error='Model unavailable or invalid response';
   try{
    if(new TextEncoder().encode(JSON.stringify(job.messages)).length>4000)throw Error('Context limit');
-   const response=await this.env.AI.run(MODEL,{messages:job.messages,max_tokens:384,temperature:0.7});
+   const response=await this.env.AI.run(MODEL,{messages:job.messages,max_completion_tokens:384,temperature:0.7,response_format:{type:'json_object'}});
    const raw=response.response??response.choices?.[0]?.message?.content;
    decision=typeof raw==='string'?JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/g,'')):raw;
   }catch{}
@@ -44,6 +44,13 @@ export class One {
  async commission(){const now=Date.now();await this.db.transaction(async tx=>{if(!(await tx.get('world'))){await tx.put('world',create(now));await tx.setAlarm(now+1000);}});}
 }
 export default {async fetch(req,env){const p=new URL(req.url).pathname;
+ if(p==='/internal/commission'&&req.method==='POST'){
+ const expiry=Number(env.COMMISSION_UNTIL);const token=req.headers.get('Authorization')?.replace(/^Bearer /,'')??'';
+ if(!env.COMMISSION_HASH||!Number.isFinite(expiry)||Date.now()>expiry||!/^[a-f0-9]{64}$/.test(token))return json({error:'Not found'},404);
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');
+ if(hash!==env.COMMISSION_HASH)return json({error:'Not found'},404);
+ return env.ONE.get(env.ONE.idFromName('one-001')).fetch('https://internal/commission',{method:'POST'});
+ }
  if(!['GET','HEAD'].includes(req.method))return json({error:'Read-only'},405);
  if(p==='/health')return json({ok:true,experiment:'genesis-one',model:MODEL,inferenceEnabled:env.INFERENCE_ENABLED==='1'});
  if(p==='/')return new Response(req.method==='HEAD'?null:HTML,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"}});
