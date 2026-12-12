@@ -1,3 +1,4 @@
+import { investigate, retrieve } from './study.mjs'
 import { instructions, feedback, extraTool } from './executive.mjs'
 import { sense, stations, weather, tools as extensionKinds } from './places.mjs'
 import {
@@ -68,6 +69,9 @@ ${
 ${instructions(w)}
 Keep the whole reply under 560 tokens. Use only keys needed.`
   const snap = {
+    privateNotebook: w.studies,
+    correspondence: w.mail?.slice(-3),
+    reminders: w.reminders,
     executive: feedback(w, w.peer),
     plan: w.intent,
     lessons: w.reflections?.slice(-2),
@@ -224,13 +228,19 @@ export async function perform(raw, w, db, send) {
       ' · Reading time ' +
       Math.ceil(d.content.split(/\s+/).length / 220) +
       ' min'
-  if (d.kind === 'research') d.articles = await research(d.content, send)
+  if (d.kind === 'research')
+    await investigate(d, raw, w, db, key, () => research(d.content, send))
+  if (d.kind === 'lookup') {
+    d.topic = str(raw.topic, 80)
+    check(d.topic, 'topic_only')
+    d.recalled = JSON.stringify(await retrieve(db, w, d.topic))
+  }
   if (d.kind === 'code') d.content = calculate(d.content)
   if (d.kind === 'recall') {
     const row = await db.get(key(d.content))
     check(row?.decision, 'unknown_ref')
     const record = row.decision
-    const file = str(raw.file, 24)
+    const file = str(raw.file, 64)
     if (file) {
       check(
         record.kind === 'develop' && Object.hasOwn(record.content.files, file),

@@ -139,6 +139,14 @@ test('workerd two different lives, re-commission blocked, two replicas, independ
   )
   const lab = await (await call({ op: 'labCheck' })).json()
   assert.equal(lab.checks, 3, JSON.stringify(lab))
+  assert.deepEqual(lab.chart, [2, 4, 6])
+  assert((await (await call({ op: 'index' })).json()).complete)
+  assert((await call({ op: 'reply', text: 'private test' })).ok)
+  assert.equal(
+    (await (await call({ op: 'status' })).json()).mail[0].text,
+    'private test',
+  )
+  assert.equal((await (await call({ op: 'status' }, 2)).json()).mail.length, 0)
 })
 test('private self selection, explicit review, independent goals and voluntary reply', async () => {
   const w = birth(30, 5000)
@@ -249,4 +257,172 @@ test('reading an indexed link, saving and revisiting the actual source excerpt',
     get: async () => ({ decision: d }),
   })
   assert.match(read.recalled, /documented result/)
+})
+import { propose } from '../src/state.mjs'
+test('visitor board shows voluntary requests and outcomes, never creator ideas, secret fields or old private records', async () => {
+  const w = birth(1, 5000)
+  propose(w, { op: 'request', text: 'Owner only idea' })
+  w.requests.push({
+    id: 91,
+    by: 'inhabitant',
+    title: 'old private title',
+    status: 'pending',
+  })
+  w.seq = 2
+  const base = {
+    name: 'Fixture',
+    identity: 'Test',
+    goal: 'Test',
+    memory: 'Test private',
+    action: 'request',
+    category: 'building',
+    title: 'Cottage',
+    content: 'I would like a place to visit.',
+    permissions: 'read files',
+  }
+  enact(w, await perform(base, w, {}), 3)
+  w.seq++
+  const a = publicView(w, 4).requests
+  assert.deepEqual(a, [
+    {
+      id: 3,
+      at: 3,
+      category: 'building',
+      status: 'pending',
+      title: base.title,
+      reason: base.content,
+    },
+  ])
+  assert.equal(w.objects.length, 0)
+  propose(w, { op: 'resolve', id: 3, approve: true, module: 'cottage' })
+  assert.equal(w.objects[0].kind, 'cottage')
+  assert.equal(publicView(w, 5).requests[0].status, 'approved')
+  enact(
+    w,
+    await perform(
+      {
+        ...base,
+        category: 'account',
+        title: 'user@example.com',
+        content: 'credential token abcdefgh',
+      },
+      w,
+      {},
+    ),
+    6,
+  )
+  const pub = JSON.stringify(publicView(w, 7).requests)
+  assert(
+    !/example.com|abcdefgh|read files|Test private|Owner only|old private/.test(
+      pub,
+    ),
+  )
+})
+import { indexEvent, retrieve, notebook } from '../src/study.mjs'
+import { key } from '../src/brain.mjs'
+test('private index rebuilt from immutable events, cached repeats, independent refresh, voluntary publication', async () => {
+  const w = birth(1, 5000),
+    m = new Map()
+  m.put = m.set
+  m.list = ({ prefix }) => new Map([...m].filter(([k]) => k.startsWith(prefix)))
+  const add = async (d) => {
+    const row = { decision: d, id: ++w.seq, at: 5 }
+    m.set(key(row.id), row)
+    await indexEvent(m, row)
+  }
+  await add({
+    kind: 'research',
+    content: 'Golden angle',
+    articles: [
+      {
+        title: 'Golden spiral',
+        url: 'https://en.wikipedia.org/?curid=1',
+        excerpt: 'evidence',
+      },
+    ],
+  })
+  const base = {
+    name: 'Test',
+    goal: 'Golden angle',
+    memory: 'private',
+    identity: 'Test',
+    action: 'research',
+    topic: 'golden   ANGLE',
+  }
+  let calls = 0
+  const send = async () => {
+    calls++
+    return Response.json({
+      query: {
+        pages: [
+          { ns: 0, pageid: 1, title: 'Golden spiral', extract: 'updated' },
+        ],
+      },
+    })
+  }
+  const d = await perform(base, w, m, send)
+  assert(d.study.cached)
+  assert.equal(calls, 0)
+  assert.equal(d.study.newSources, 0)
+  await add(d)
+  assert.equal((await retrieve(m, w, 'golden'))[0].times, 2)
+  assert.equal((await notebook(m, { search: 'evidence' }, key)).notes.length, 2)
+  assert.equal(m.list({ prefix: 'shared1:' }).size, 0)
+  const f = await perform(
+    {
+      ...base,
+      repeatReason: 'Verify a change',
+      publishStudy: 'Only this',
+      finding: 'hidden',
+    },
+    w,
+    m,
+    send,
+  )
+  await add(f)
+  assert.equal(calls, 1)
+  assert.equal(m.get('stats1').sources, 1)
+  assert.deepEqual(
+    [...m.list({ prefix: 'shared1:' }).values()],
+    [{ id: 3, at: 5, text: 'Only this' }],
+  )
+})
+test('real QuickJS experiment, dataset mount, documentation, deletion, invalid chart', async () => {
+  const a = await develop(
+    {
+      'src/double.js': 'function double(x){return 2*x}',
+      'docs/test.md': 'experiment',
+      'data/series.json': '[[2010,1],[2011,5]]',
+      'main.js':
+        'plot(JSON.parse(readFile("data/series.json")).map(x=>double(x[1])))',
+    },
+    {},
+    wasm,
+  )
+  assert.deepEqual(a.result.chart, [2, 10])
+  const b = await develop(
+    { 'docs/test.md': null, 'main.js': 'plot([1,NaN])' },
+    a.files,
+    wasm,
+  )
+  assert(!b.files['docs/test.md'] && a.files['docs/test.md'])
+  assert.equal(b.result.status, 'error')
+})
+test('dataset is limited to official read-only series', async () => {
+  const [a] = await browse(
+    { service: 'data', topic: 'forest FRA' },
+    async (url) => {
+      assert(
+        url.startsWith(
+          'https://api.worldbank.org/v2/country/FRA/indicator/AG.LND.FRST.ZS?',
+        ),
+      )
+      return Response.json([
+        {},
+        [{ indicator: { value: 'Forest' }, date: '2001', value: 3 }],
+      ])
+    },
+  )
+  assert.equal(a.excerpt, '[[2001,3]]')
+  await assert.rejects(browse({ service: 'data', topic: 'forest localhost' }))
 })

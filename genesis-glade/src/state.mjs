@@ -45,6 +45,22 @@ export function migrate(original) {
   check(w.schema === schema, 'incompatible_schema')
   return w
 }
+// Only new, explicitly public-facing requests enter the visitor projection.
+// Never spread stored rows here. Owner notes, permission scopes and old entries are private.
+function publicText(text, w) {
+  if (
+    !text ||
+    typeof text !== 'string' ||
+    [w.memory, w.relationship, w.preference].some(
+      (x) => typeof x === 'string' && x.length > 5 && text.includes(x),
+    ) ||
+    /[@<>\\]|https?:|www\.|\b(password|secret|bearer|credentials?|token|api[ _-]?key|private|access key|passcode)\b|\d{6}|[a-z0-9_-]{24}|[\u0000-\u001f\u202a-\u202e]/i.test(
+      text,
+    )
+  )
+    return ''
+  return text.trim()
+}
 export function publicView(w, at) {
   const {
     id,
@@ -68,6 +84,16 @@ export function publicView(w, at) {
     schema,
   } = w
   return {
+    requests: w.requests
+      .filter((r) => r.by === 'inhabitant' && r.publicAsk)
+      .map((r) => ({
+        id: r.id,
+        at: r.at,
+        category: r.category || 'capability',
+        status: r.status,
+        title: r.publicAsk.title,
+        reason: r.publicAsk.reason,
+      })),
     slot: w.slot || 1,
     latestArt: w.latestArt,
     milestones: w.sharedFirsts,
@@ -167,9 +193,8 @@ export function enact(w, d, now) {
   if (kind === 'research') {
     w.reading = d.articles.map((a) => a.title + ' — ' + a.excerpt).join('\n')
     result = d.articles[0].title
-    p.sources = d.articles.map(({ title, url }) => ({ title, url }))
   }
-  if (kind === 'recall') w.reading = d.recalled
+  if (kind === 'recall' || kind === 'lookup') w.reading = d.recalled
   if (kind === 'request') {
     check(
       w.requests.filter((r) => r.status === 'pending').length < 40,
@@ -186,8 +211,17 @@ export function enact(w, d, now) {
       reason: d.content.slice(0, 220),
       category: d.category,
       permissions: d.permissions,
+      cost: d.cost,
+      benefit: d.benefit,
       status: 'pending',
       by: 'inhabitant',
+      at: now,
+      publicAsk: {
+        title:
+          publicText(d.title, w) ||
+          'Help with ' + (d.category || 'a capability'),
+        reason: publicText(d.content.slice(0, 220), w),
+      },
     })
   }
   if (kind === 'code') result = d.content.output.join(', ').slice(0, 160)

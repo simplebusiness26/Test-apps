@@ -1,0 +1,196 @@
+import { str, check } from './tools.mjs'
+// Rebuildable versioned index. Event rows alone are authoritative.
+const norm = (s) =>
+  String(s || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+const words = (s) => [
+  ...new Set(
+    norm(s)
+      .split(' ')
+      .filter((t) => t.length > 3 && t.length < 36),
+  ),
+]
+const pad = (n) => String(n).padStart(10, '0')
+const link = (s) => String(s).split('#')[0].replace(/\/$/, '').slice(0, 380)
+const query = (service, topic) =>
+  'q1:' + service + ':' + (service === 'visit' ? link(topic) : norm(topic))
+export async function investigate(d, raw, w, db, key, run) {
+  const service =
+    d.kind === 'research'
+      ? 'wiki'
+      : d.kind === 'visit'
+        ? 'visit'
+        : [
+              'data',
+              'papers',
+              'repos',
+              'classics',
+              'docs',
+              'books',
+              'packages',
+            ].includes(raw.service)
+          ? raw.service
+          : 'news'
+  const topic = str(
+    d.kind === 'research'
+      ? d.content
+      : d.kind === 'visit'
+        ? raw.url || w.tabs?.[raw.link - 1]?.url
+        : raw.topic,
+    240,
+  )
+  check(topic, 'topic_only')
+  d.study = { service, topic, reason: str(raw.repeatReason, 140) }
+  const direct = service === 'visit' && (await db.get?.('src1:' + link(topic)))
+  const prev = await db.get?.(query(service, topic))
+  if (direct) d.study.seenAt = direct
+  if (prev) {
+    d.study.previous = prev.id
+    if (!d.study.reason) {
+      const row = await db.get(key(prev.id))
+      check(row?.decision?.articles, 'unknown_ref')
+      d.study.cached = true
+      d.articles = row.decision.articles
+    }
+  }
+  if (!d.articles) d.articles = await run()
+  const seen = new Set()
+  for (const a of d.articles)
+    if (!(await db.get?.('src1:' + link(a.url)))) seen.add(link(a.url))
+  d.study.newSources = seen.size
+}
+export async function indexEvent(tx, { id, at, decision: d }) {
+  if (!d) return
+
+  if (!d.articles && !d.finding && !d.gap && !d.publishStudy) return
+  const service = d.study?.service || (d.kind === 'research' ? 'wiki' : d.kind)
+  const topic =
+    d.study?.topic ||
+    (d.content && d.kind === 'research' && d.content) ||
+    d.topic ||
+    d.articles?.[0]?.title ||
+    d.project ||
+    d.goal
+  const k = query(service, topic),
+    prior = await tx.get(k),
+    sources = [],
+    related = new Set(d.related || [])
+  if (prior) related.add(prior.id)
+  let fresh = 0
+  for (const a of d.articles || []) {
+    const key = 'src1:' + link(a.url),
+      first = await tx.get(key)
+    if (first) related.add(first)
+    else {
+      await tx.put(key, id)
+      fresh++
+    }
+    sources.push({ title: a.title, url: a.url, first: first || id })
+  }
+  const entry = {
+    id,
+    at,
+    topic,
+    service,
+    sources,
+    fresh,
+    attempt: (prior?.attempt || 0) + 1,
+    related: [...related],
+    project: d.project,
+    finding: d.finding || d.insight,
+    gap: d.gap,
+    questions: d.intent?.questions,
+    cached: d.study?.cached,
+    reason: d.study?.reason,
+    excerpt: d.articles?.[0]?.excerpt?.slice(0, 180),
+  }
+  await tx.put('note1:' + pad(id), entry)
+  if (d.articles) await tx.put(k, { id, attempt: entry.attempt })
+  const stats = (await tx.get('stats1')) || {
+    version: 1,
+    notes: 0,
+    sources: 0,
+    reused: 0,
+  }
+  stats.notes++
+  stats.sources += fresh
+  if (sources.length && !fresh) stats.reused++
+  stats.last = id
+  await tx.put('stats1', stats)
+  for (const term of words(
+    [
+      topic,
+      d.project,
+      ...sources.map((a) => a.title),
+      entry.finding,
+      entry.gap,
+    ].join(' '),
+  ).slice(0, 16)) {
+    const ids = (await tx.get('word1:' + term)) || []
+    await tx.put('word1:' + term, [id, ...ids.slice(0, 7)])
+  }
+  if (d.publishStudy)
+    await tx.put('shared1:' + pad(id), { id, at, text: d.publishStudy })
+}
+export async function retrieve(tx, w, search) {
+  const stat = await tx.get('stats1')
+  if (!stat) return []
+  const terms = words(
+    search || [w.goal, w.intent?.aim, w.intent?.questions, w.memory].join(' '),
+  ).slice(0, 10)
+  const scores = new Map(search ? [] : [[stat.last, 2]])
+  for (const t of terms)
+    for (const n of (await tx.get('word1:' + t)) || [])
+      scores.set(n, (scores.get(n) || 0) + 1)
+  const out = [],
+    seen = new Set()
+  for (const [id] of [...scores]
+    .sort((a, b) => b[1] - a[1] || b[0] - a[0])
+    .slice(0, 9)) {
+    const a = await tx.get('note1:' + pad(id))
+    if (!a || seen.has(a.topic)) continue
+    seen.add(a.topic)
+    out.push({
+      id,
+      topic: a.topic,
+      times: a.attempt,
+      newSources: a.fresh,
+      cached: a.cached,
+      related: a.related.slice(-3),
+      evidence: a.excerpt,
+      finding: a.finding?.slice(0, 160),
+      gap: a.gap || a.questions?.[0],
+      project: a.project,
+    })
+    if (out.length === 3) break
+  }
+  return out
+}
+export async function notebook(db, b, key) {
+  const end = Number(b.before) || 1e10
+  check(Number.isSafeInteger(end) && end > 0, 'range')
+  const rows = [
+    ...(
+      await db.list({
+        prefix: 'note1:',
+        ...(end < 1e10 ? { end: 'note1:' + pad(end) } : {}),
+        reverse: true,
+        limit: 12,
+      })
+    ).values(),
+  ]
+  const notes = []
+  for (const n of rows) {
+    const articles = (await db.get(key(n.id)))?.decision?.articles
+    const data = { ...n, articles }
+    if (
+      !b.search ||
+      norm(JSON.stringify(data)).includes(norm(str(b.search, 80)))
+    )
+      notes.push(data)
+  }
+  return { notes, before: rows.length === 12 ? rows.at(-1).id : null }
+}

@@ -665,3 +665,79 @@ summary {
     top: max(72px, env(safe-area-inset-top) + 57px);
   }
 }
+#pair .askTab {
+  color: #ffebb2;
+  border-left: 1px solid #ffffff52;
+  border-radius: 0;
+  font-weight: 700;
+}
+#pair:not([hidden]) {
+  max-width: 96vw;
+}
+#pair button {
+  min-width: 0;
+  padding: 0 12px;
+}
+#pair button.askTab {
+  flex-shrink: 0;
+  max-width: unset;
+}
+.residentChoices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.residentChoices button {
+  min-width: 0;
+  padding: 0 8px;
+  overflow-wrap: anywhere;
+}
+.options {
+  margin: 0;
+  border-top: 1px solid var(--hair);
+}
+.options summary {
+  font-weight: 700;
+  padding: 13px 0;
+}
+.options > *:not(summary) {
+  margin-bottom: 12px;
+}
+.options button {
+  width: 100%;
+}
+#body button[hidden] {
+  display: none;
+}
+#body .details article {
+  padding: 12px 0;
+}
+@media (max-width: 760px) {
+  .panelhead {
+    padding: 10px 17px;
+  }
+  .panelhead small {
+    display: none;
+  }
+  h2#heading {
+    font-size: 28px;
+    letter-spacing: -0.04em;
+    margin: 0;
+  }
+  #close {
+    flex-shrink: 0;
+  }
+  #body {
+    gap: 12px;
+    padding: 16px 17px max(72px, env(safe-area-inset-bottom));
+  }
+  .details {
+    padding: 14px;
+    gap: 5px;
+  }
+  #pair button {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}
+.options,.options small,.options summary,.details{overflow-wrap:anywhere}.options input{min-width:0;max-width:100%}

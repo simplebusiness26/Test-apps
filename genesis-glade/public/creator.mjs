@@ -10,8 +10,8 @@ export function creator({
 }) {
   let slot =
     new URLSearchParams(location.search).get('resident') === '2' ? 2 : 1
-  async function call(op, arg = {}) {
-    const res = await fetch('/api/creator?resident=' + slot, {
+  async function call(op, arg = {}, target = slot) {
+    const res = await fetch('/api/creator?resident=' + target, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -115,9 +115,10 @@ export function creator({
     }
   }
   async function dashboard(message) {
-    let s
+    let s, residents
     try {
-      s = await call('status')
+      residents = await Promise.all([1, 2].map((i) => call('status', {}, i)))
+      s = residents[slot - 1]
     } catch (e) {
       key = ''
       return login(e.message)
@@ -209,105 +210,234 @@ export function creator({
         node('p', 'Current aim · ' + s.plan.aim),
         ...s.plan.steps.map((t) => node('p', (t.done ? '✓ ' : '○ ') + t.task)),
       )
-    info.append(
-      button(
-        'Switch to the other resident',
-        () => {
-          slot = 3 - slot
-          dashboard()
+    const choices = node('div', null, 'residentChoices')
+    const pendingCount = (r) =>
+      r.requests.filter((x) => x.by === 'inhabitant' && x.status === 'pending')
+        .length
+    for (const r of residents) {
+      const choice = button(
+        r.world.name + ' · ' + pendingCount(r),
+        async () => {
+          if (slot === r.slot) return
+          slot = r.slot
+          body.replaceChildren(node('p', 'Loading ' + r.world.name + '…'))
+          await dashboard()
         },
-        'subtle',
-      ),
-    )
-    for (const r of s.requests.filter((r) => r.status === 'approved for setup'))
-      info.append(node('p', 'Awaiting setup · ' + r.title))
-
+        r.slot === slot ? '' : 'subtle',
+      )
+      choice.setAttribute('aria-pressed', String(r.slot === slot))
+      choices.append(choice)
+    }
+    if (!message) note.hidden = true
+    body.append(choices, note, node('h3', 'What they need'))
+    for (const r of residents) {
+      const line = node('div', null, 'details')
+      line.append(node('strong', r.world.name))
+      const asks = r.requests.filter(
+        (x) =>
+          x.by === 'inhabitant' &&
+          ['pending', 'approved for setup'].includes(x.status),
+      )
+      if (!asks.length) line.append(node('p', 'No open requests.', 'muted'))
+      for (const ask of asks) {
+        line.append(
+          node(
+            'small',
+            ask.status === 'pending' ? 'Needs a decision' : 'Waiting for setup',
+          ),
+          node('strong', ask.title),
+          node('p', ask.reason),
+        )
+        if (r.slot !== slot && ask.status === 'pending')
+          line.append(
+            button(
+              'Review for ' + r.world.name,
+              () => choices.children[r.slot - 1].click(),
+              'subtle',
+            ),
+          )
+      }
+      body.append(line)
+    }
+    const optional = node('details', null, 'options')
+    optional.append(node('summary', 'Add something for ' + w.name))
+    const profile = node('details', null, 'options')
+    profile.append(node('summary', w.name + ' · activity and budget'), info)
+    let busy = false
     const act = async (op, args, msg) => {
+      if (busy) return
+      busy = true
+      body.inert = true
       try {
         await call(op, args)
         await dashboard(msg)
       } catch (e) {
+        note.hidden = false
         note.textContent = e.message
         note.scrollIntoView({ block: 'center' })
+      } finally {
+        busy = false
+        body.inert = false
       }
     }
-    function selector(defaultValue) {
-      const select = node('select')
-      select.setAttribute('aria-label', 'Choose an expansion')
+    function picker(parent, request) {
+      const help = {
+        cottage:
+          'Places a small cottage on a free plot in the shared world. It is an outdoor landmark the resident can visit. It has no furnished interior.',
+        greenhouse:
+          'Adds a greenhouse building as a visitable landmark. It does not grow crops.',
+        windmill: 'Places a windmill on a free plot as a landmark.',
+        plot: 'Expands the available land for future buildings.',
+        calculator: 'Enables a calculator for numeric expressions.',
+        notebook:
+          'Lets the resident write a diary page or create something during another activity.',
+        poetry: 'Counts the words on each line of a poem.',
+        synth: 'Transposes notes in a composition.',
+        blueprint: 'Finds measurements in design notes.',
+        sculpture: 'Mirrors a 3D design.',
+      }
+      const pick = node('select')
+      pick.setAttribute('aria-label', 'Choose an addition')
+      const placeholder = node('option', 'Choose an addition…')
+      placeholder.value = ''
+      pick.append(placeholder)
       for (const mod of s.modules) {
-        const o = node('option', mod)
+        const o = node(
+          'option',
+          mod[0].toUpperCase() +
+            mod.slice(1) +
+            (s.tools.includes(mod) ? ' · already enabled' : ''),
+        )
         o.value = mod
-        o.selected = mod === defaultValue
         o.disabled = s.tools.includes(mod)
-        select.append(o)
+        pick.append(o)
       }
-      return select
+      const desc = node('p', '', 'muted')
+      const review = button('Review', () => {
+        const mod = pick.value
+        if (!mod) return
+        const msg =
+          (request ? 'Approve “' + request.title + '” and add ' : 'Add ') +
+          mod +
+          ' for ' +
+          w.name +
+          '?'
+        if (!window.confirm(msg + '\n\n' + desc.textContent)) return
+        if (request)
+          act(
+            'resolve',
+            { id: request.id, approve: true, module: mod },
+            'Approved and added ' + mod + '.',
+          )
+        else
+          act(
+            'install',
+            { module: mod },
+            'Added ' + mod + ' for ' + w.name + '.',
+          )
+      })
+      const change = () => {
+        const mod = pick.value
+        desc.textContent = mod
+          ? help[mod] ||
+            'Places a ' + mod + ' on a free plot in the shared world.'
+          : ''
+        review.hidden = !mod
+        review.textContent =
+          (request ? 'Approve and add ' : 'Add ') + mod + ' for ' + w.name
+      }
+      pick.onchange = change
+      change()
+      parent.append(pick, desc, review)
     }
-    const pick = selector(),
-      input = node('input')
-    input.placeholder = 'What would you like to add?'
-    input.maxLength = 160
-    body.append(
-      info,
-      note,
-      node('h3', 'Expand the world'),
+    optional.append(
       node(
         'p',
-        'Install a building, furnishing, land plot or tool. Requests are saved for your review. New executable tools need a reviewed release.',
+        'These are optional extras you can give ' +
+          w.name +
+          ' even if they haven’t asked. You’ll confirm before anything changes.',
         'muted',
       ),
-      pick,
-      button('Install selection', () =>
-        act('install', { module: pick.value }, 'Installed ' + pick.value),
+    )
+    picker(optional)
+    const ideas = node('details', null, 'options')
+    const input = node('input')
+    input.placeholder = 'Your idea for ' + w.name
+    input.maxLength = 160
+    ideas.append(
+      node('summary', 'Your private ideas'),
+      node(
+        'p',
+        'Only you can see these. Saving an idea does not install anything.',
+        'muted',
       ),
       input,
       button(
-        'Add request',
-        () => act('request', { text: input.value }, 'Request saved.'),
+        'Save my idea',
+        () => act('request', { text: input.value }, 'Idea saved.'),
         'subtle',
       ),
     )
+    const tools = node('details', null, 'options')
+    tools.append(node('summary', 'Manage tools for ' + w.name))
     for (const mod of s.tools)
-      body.append(
+      tools.append(
         button(
           'Disable ' + mod,
-          () => act('disable', { module: mod }, 'Disabled ' + mod),
+          () => {
+            if (confirm('Disable ' + mod + ' for ' + w.name + '?'))
+              act('disable', { module: mod }, 'Disabled ' + mod + '.')
+          },
           'subtle',
         ),
       )
-    body.append(
+    tools.append(
       button(
         'Test research and calculator',
         async (e) => {
-          e.currentTarget.disabled = true
+          const btn = e.currentTarget
+          btn.disabled = true
           try {
             const d = await call('diagnostics')
             note.textContent =
-              'Numeric test · ' +
-              d.test.output[0] +
+              'Calculator · ' +
+              d.test.output.join(' · ') +
               ' · Research · ' +
-              (d.source.error ||
-                d.source
-                  .map((x) => x.title + ' (' + x.characters + ' characters)')
-                  .join(', '))
-          } catch (error) {
-            note.textContent = error.message
+              (d.source.error || d.source.map((x) => x.title).join(', '))
+          } catch (err) {
+            note.textContent = err.message
           }
+          btn.disabled = false
+          note.hidden = false
           note.scrollIntoView({ block: 'center' })
         },
         'subtle',
       ),
     )
     const pending = s.requests.filter((x) => x.status === 'pending')
-    body.append(node('h3', 'Requests · ' + pending.length))
+
     for (const item of pending) {
-      const card = node('article'),
-        m = selector(item.suggested)
+      const card = node('article')
       card.append(
-        node('small', item.by + ' · #' + item.id),
+        node(
+          'small',
+          (item.by === 'creator' ? 'Your idea' : 'Review for ' + w.name) +
+            ' · #' +
+            item.id,
+        ),
         node('p', item.title),
       )
       card.append(node('small', item.category || 'expansion'))
+      if (item.by === 'inhabitant')
+        card.append(
+          node('p', 'Benefit · ' + (item.benefit || 'Unspecified')),
+          node(
+            'p',
+            'Cost · ' +
+              (item.cost || 'Unspecified') +
+              ' · No spending permitted',
+          ),
+        )
       if (item.permissions)
         card.append(node('p', 'Requested scope · ' + item.permissions))
       card.append(
@@ -326,31 +456,128 @@ export function creator({
         ),
       )
       if (item.reason) card.append(node('p', item.reason))
+      if (item.category !== 'account') picker(card, item)
       card.append(
-        m,
-        button('Approve and install', () =>
-          act(
-            'resolve',
-            { id: item.id, approve: true, module: m.value },
-            'Approved.',
-          ),
-        ),
         button(
           'Decline',
           () => act('resolve', { id: item.id, approve: false }, 'Declined.'),
           'subtle',
         ),
       )
-      if (item.category === 'account') {
-        m.hidden = true
-        for (const b of card.querySelectorAll('button'))
-          if (b.textContent === 'Approve and install') b.remove()
-      }
-      body.append(card)
+      ;(item.by === 'creator' ? ideas : body).append(card)
     }
+    const journal = node('details', null, 'options'),
+      stats = s.study || { notes: 0, sources: 0, reused: 0 }
+    journal.append(
+      node('summary', w.name + ' · Research notebook'),
+      node(
+        'p',
+        stats.notes +
+          ' entries · ' +
+          stats.sources +
+          ' unique sources · ' +
+          stats.reused +
+          ' investigations with no new sources',
+      ),
+    )
+    const search = node('input'),
+      list = node('div')
+    search.placeholder = 'Find a topic, source or finding'
+    let before, term
+    const target = slot
+    const load = async (reset) => {
+      if (reset) {
+        list.replaceChildren()
+        before = null
+        term = search.value
+      }
+      go.disabled = more.disabled = true
+      try {
+        const result = await call('notebook', { before, search: term }, target)
+        for (const n of result.notes) {
+          const item = node('details', null, 'details')
+          item.append(
+            node('summary', '#' + n.id + ' · ' + n.topic),
+            node('small', when(n.at)),
+            node(
+              'p',
+              (n.cached ? 'Reused saved evidence' : n.service) +
+                ' · ' +
+                n.fresh +
+                ' new sources',
+            ),
+          )
+          for (const line of [
+            n.finding,
+            n.gap && 'Open question · ' + n.gap,
+            ...(n.questions || []),
+            n.project && 'Project · ' + n.project,
+            n.related.length && 'Related · #' + n.related.join(', #'),
+            n.reason,
+          ])
+            if (line) item.append(node('p', line))
+          for (const a of n.articles || [])
+            item.append(
+              node('strong', a.title),
+              node('p', a.excerpt),
+              node('small', a.url),
+            )
+          list.append(item)
+        }
+        before = result.before
+        more.hidden = !before
+        if (!list.children.length)
+          list.append(
+            node(
+              'p',
+              before
+                ? 'No match here. Try older entries.'
+                : 'No matching entries.',
+            ),
+          )
+      } catch (err) {
+        list.append(node('p', err.message))
+      } finally {
+        go.disabled = more.disabled = false
+      }
+    }
+    const go = button('Search notebook', () => load(true)),
+      more = button('Search older entries', () => load(false), 'subtle')
+    more.hidden = true
+    journal.append(search, go, list, more)
+    journal.ontoggle = () => {
+      if (journal.open && !list.children.length) load(true)
+    }
+    const letters = node('details', null, 'options'),
+      msg = node('input')
+    letters.append(
+      node('summary', w.name + ' · Private letters'),
+      node(
+        'p',
+        'Recent correspondence. All letters stay in the private archive. Never send passwords or access keys.',
+      ),
+    )
+    for (const m of s.mail)
+      letters.append(
+        node(
+          'small',
+          (m.from === 'creator' ? 'You' : w.name) + ' · ' + when(m.at),
+        ),
+        node('p', m.text),
+      )
+    msg.maxLength = 450
+    msg.placeholder = 'Write to ' + w.name
+    letters.append(
+      msg,
+      button('Send privately', () => {
+        if (msg.value.trim() && confirm('Send this letter to ' + w.name + '?'))
+          act('reply', { text: msg.value }, 'Saved for their next decision.')
+      }),
+    )
+    body.append(journal, letters, optional, ideas, profile, tools)
     const bar = node('p', '', 'muted')
     body.append(
-      node('h3', 'Continuity'),
+      node('h3', w.name + ' · backups and clock'),
       node(
         'p',
         'Checkpoints preserve history. Version changes travel through the deployment bridge. This console cannot overwrite a later life with an earlier one.',

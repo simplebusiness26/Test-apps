@@ -13,8 +13,13 @@ export async function runJS(files, wasm = globalThis.GLADE_ENGINE) {
     interruptHandler: () => ++turns > 10,
   })
   try {
-    const code = `"use strict";const Bezier=(function(){const module={};${easing};return module.exports})();const {print,assert,report}=(()=>{let checks=0;const logs=[],encode=JSON.stringify;return {print(...a){if(logs.length<10)logs.push(a.join(' ').slice(0,200))},assert(test,label='assertion'){if(!test)throw Error(label);checks++},report(pages){return encode({__proto__:null,logs,checks,pages}).slice(0,6400)}}})();const console={log:print};
+    const code = `"use strict";const Bezier=(function(){const module={};${easing};return module.exports})();const readFile=(path)=>{const files=JSON.parse(${JSON.stringify(JSON.stringify(files))});if(!Object.hasOwn(files,path))throw Error('missing file');return files[path]};const {plot,print,assert,report}=(()=>{let checks=0,chart;const logs=[],encode=JSON.stringify;return {plot(values){chart=values},print(...a){if(logs.length<10)logs.push(a.join(' ').slice(0,200))},assert(test,label='assertion'){if(!test)throw Error(label);checks++},report(pages){return encode({__proto__:null,logs,checks,pages,chart}).slice(0,6400)}}})();const console={log:print};
 ${files['lib.js'] || ''}
+${Object.keys(files)
+  .filter((x) => x.startsWith('src/'))
+  .sort()
+  .map((x) => files[x])
+  .join('\n;\n')}
 ${files['main.js'] || ''}
 ${files['test.js'] || ''}
 report(typeof build==='function'?build():null)`
@@ -51,7 +56,21 @@ report(typeof build==='function'?build():null)`
           }
         })
       }
-      return { status: 'ran', logs: o.logs, checks: o.checks, pages: o.pages }
+      if (o.chart !== undefined)
+        check(
+          Array.isArray(o.chart) &&
+            o.chart.length >= 2 &&
+            o.chart.length <= 80 &&
+            o.chart.every((x) => Number.isFinite(x) && Math.abs(x) <= 1e12),
+          'program_format',
+        )
+      return {
+        status: 'ran',
+        chart: o.chart,
+        logs: o.logs,
+        checks: o.checks,
+        pages: o.pages,
+      }
     } finally {
       h.dispose()
     }
@@ -69,16 +88,47 @@ export async function develop(input, base = {}, engine) {
   const files = { ...base }
   for (const [path, value] of Object.entries(input)) {
     check(
-      ['main.js', 'test.js', 'lib.js', 'notes.md'].includes(path) &&
-        typeof value === 'string',
+      (['main.js', 'test.js', 'lib.js', 'notes.md'].includes(path) ||
+        /^(?:src\/[a-zA-Z0-9_-]{1,35}\.js|docs\/[a-zA-Z0-9_-]{1,35}\.md|data\/[a-zA-Z0-9_-]{1,35}\.(?:json|csv))$/.test(
+          path,
+        )) &&
+        (value === null || typeof value === 'string'),
       'program_format',
     )
-    files[path] = value
+    if (value === null) delete files[path]
+    else files[path] = value
   }
   check(files['main.js'] && JSON.stringify(files).length < 8500, 'program_size')
   return { files, result: await runJS(files, engine) }
 }
 export const domains = [
+  'ocw.mit.edu',
+  'openstax.org',
+  'www.open.edu',
+  'cs50.harvard.edu',
+  'www.freecodecamp.org',
+  'www.mathsisfun.com',
+  'phet.colorado.edu',
+  'plato.stanford.edu',
+  'www.nist.gov',
+  'www.noaa.gov',
+  'www.esa.int',
+  'www.kew.org',
+  'www.nhm.ac.uk',
+  'ourworldindata.org',
+  'numpy.org',
+  'pandas.pydata.org',
+  'matplotlib.org',
+  'scipy.org',
+  'docs.rs',
+  'developer.chrome.com',
+  'www.typescriptlang.org',
+  'react.dev',
+  'www.gutenberg.org',
+  'standardebooks.org',
+  'europepmc.org',
+  'pmc.ncbi.nlm.nih.gov',
+  'pubmed.ncbi.nlm.nih.gov',
   'developer.mozilla.org',
   'developers.cloudflare.com',
   'web.dev',
@@ -117,8 +167,11 @@ function safe(a, base) {
       u.password ||
       !domains.includes(u.hostname) ||
       u.search ||
+      /%2f|%5c|%25/i.test(u.pathname) ||
       u.pathname.length > 180 ||
-      /auth|logout|signin|settings|token|account|login/i.test(u.pathname)
+      /auth|logout|signin|settings|token|account|login/i.test(
+        decodeURIComponent(u.pathname),
+      )
     )
       return
     return u.origin + u.pathname
@@ -178,7 +231,7 @@ export async function browse(d, send = fetch) {
       [...page.matchAll(/<p\b[^>]*>([\s\S]{12,5000}?)<\/p>/gi)]
         .map((m) => m[1])
         .join(' '),
-    ).slice(0, 1800)
+    ).slice(0, 4200)
     check(excerpt, 'no_result')
     return [
       {
@@ -199,7 +252,66 @@ export async function browse(d, send = fetch) {
   )
   const term = encodeURIComponent(q)
   let rows = []
-  if (d.service === 'books') {
+  if (d.service === 'data') {
+    const series = {
+      population: 'SP.POP.TOTL',
+      forest: 'AG.LND.FRST.ZS',
+      life: 'SP.DYN.LE00.IN',
+      energy: 'EG.FEC.RNEW.ZS',
+    }
+    const [metric, country = 'WLD'] = q.split(' ')
+    check(
+      Object.hasOwn(series, metric) && /^[a-z]{3}$/i.test(country),
+      'topic_only',
+    )
+    const url =
+      'https://api.worldbank.org/v2/country/' +
+      country.toUpperCase() +
+      '/indicator/' +
+      series[metric] +
+      '?format=json&per_page=60'
+    const r = await read(url, send)
+    const values = r[1]
+      ?.filter((x) => Number.isFinite(x.value))
+      .map((x) => [Number(x.date), x.value])
+      .reverse()
+    check(values?.length, 'no_result')
+    return [
+      {
+        title: r[1][0].indicator.value + ' · ' + country,
+        url,
+        excerpt: JSON.stringify(values),
+      },
+    ]
+  } else if (d.service === 'papers') {
+    const r = await read(
+      'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&pageSize=5&query=' +
+        term,
+      send,
+    )
+    rows = r.resultList.result.map((x) => [
+      x.title,
+      'https://europepmc.org/article/' + x.source + '/' + x.id,
+      [x.authorString, x.journalTitle, x.pubYear].join(' '),
+    ])
+  } else if (d.service === 'repos') {
+    const r = await read(
+      'https://api.github.com/search/repositories?per_page=5&q=' + term,
+      send,
+    )
+    rows = r.items.map((x) => [x.full_name, x.html_url, x.description])
+  } else if (d.service === 'classics') {
+    const r = await read('https://gutendex.com/books/?search=' + term, send)
+    rows = r.results.map((x) => [
+      x.title,
+      'https://www.gutenberg.org/cache/epub/' +
+        x.id +
+        '/pg' +
+        x.id +
+        '-images.html',
+      x.summaries?.[0] || x.subjects.join(', '),
+    ])
+  } else if (d.service === 'books') {
     const r = await read(
       'https://openlibrary.org/search.json?limit=5&fields=key,title,first_sentence&q=' +
         term,

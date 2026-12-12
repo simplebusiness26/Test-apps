@@ -297,6 +297,8 @@ export const actions = [
   'plan',
   'reflect',
   'message',
+  'letter',
+  'lookup',
   'walk',
   'run',
   'sit',
@@ -356,7 +358,7 @@ export function validate(d, w) {
       'text',
     )
     content = content.trim()
-  } else if (kind === 'message') {
+  } else if (['message', 'letter'].includes(kind)) {
     content = clean(content, 450)
   } else if (['art', 'music', 'model', 'style'].includes(kind)) {
     if (typeof content === 'string') content = JSON.parse(content)

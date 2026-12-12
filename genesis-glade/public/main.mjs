@@ -54,6 +54,8 @@ let replay,
   latest = 0,
   audio
 const desc = {
+  letter: 'Writing a letter',
+  lookup: 'Reviewing research',
   develop: 'Developing software',
   message: 'Sending a message',
   plan: 'Planning',
@@ -532,6 +534,43 @@ function card(e, tab) {
         ),
         div,
       )
+    if (r.chart) {
+      const plot = node('canvas')
+      plot.width = 600
+      plot.height = 250
+      plot.style.width = '100%'
+      const c = plot.getContext('2d'),
+        min = Math.min(...r.chart),
+        max = Math.max(...r.chart)
+      c.strokeStyle = '#20615a'
+      c.lineWidth = 4
+      c.beginPath()
+      r.chart.forEach((v, i) =>
+        c.lineTo(
+          8 + (584 * i) / (r.chart.length - 1),
+          240 - (230 * (v - min)) / (max - min || 1),
+        ),
+      )
+      c.stroke()
+      a.append(
+        plot,
+        node('p', 'Range ' + min + ' to ' + max),
+        node('pre', r.chart.join(', ')),
+      )
+    }
+    a.append(
+      button(
+        'Export source files',
+        () =>
+          download(
+            new Blob([JSON.stringify(files, null, 2)], {
+              type: 'application/json',
+            }),
+            'Glade-' + e.id + '.json',
+          ),
+        'subtle',
+      ),
+    )
     const filesView = node('details')
     filesView.append(node('summary', 'Project files'))
     for (const [path, code] of Object.entries(files))
@@ -680,6 +719,68 @@ document
       (b.onclick = () =>
         b.dataset.tab === 'Watch' ? setMode('Follow') : archive(b.dataset.tab)),
   )
+const requestStatus = {
+  pending: 'Needs a decision',
+  'approved for setup': 'Waiting for setup',
+  approved: 'Added',
+  declined: 'Declined',
+}
+function requests() {
+  open('Requests')
+  const list = node('section')
+  body.append(list, button('Open creator console', admin, 'subtle'))
+  const paintBoard = () => {
+    if (!world?.other) {
+      list.replaceChildren(node('p', 'Checking both residents…'))
+      return
+    }
+    const pair = [world, world.other].sort((a, b) => a.slot - b.slot)
+    const active = (r) => ['pending', 'approved for setup'].includes(r.status)
+    const n = pair.flatMap((p) => p.requests || []).filter(active).length
+    list.replaceChildren(
+      node(
+        'p',
+        n
+          ? n + ' open ' + (n === 1 ? 'request' : 'requests')
+          : 'Nothing needs your attention right now.',
+      ),
+    )
+    for (const p of pair) {
+      const block = node('div', null, 'details')
+      const rows = p.requests || []
+      block.append(node('h3', p.name))
+      if (!rows.some(active))
+        block.append(node('p', 'No open requests.', 'muted'))
+      const past = node('details')
+      past.append(node('summary', 'Previous requests'))
+      for (const r of [...rows].reverse()) {
+        const card = node('article')
+        card.append(
+          node('small', requestStatus[r.status] || r.status),
+          node('strong', r.title),
+          node('p', r.reason || 'Details available in the creator console.'),
+          node('time', when(r.at)),
+        )
+        ;(active(r) ? block : past).append(card)
+      }
+      if (rows.some((r) => !active(r))) block.append(past)
+      list.append(block)
+    }
+    list.append(
+      node(
+        'p',
+        'Anyone can read these requests. Only the creator can approve them or add things.',
+        'muted',
+      ),
+    )
+  }
+  paintBoard()
+  const onUpdate = () => {
+    if (list.isConnected) paintBoard()
+  }
+  window.addEventListener('board', onUpdate)
+  cleaners.push(() => window.removeEventListener('board', onUpdate))
+}
 const admin = () =>
   creator({ body, node, button, open, download, when, workCard: card })
 async function update() {
@@ -695,6 +796,16 @@ async function update() {
       const tabs = $('pair')
       tabs.hidden = false
       const pair = [s, s.other].sort((a, b) => a.slot - b.slot)
+      const waiting = pair
+        .flatMap((p) => p.requests || [])
+        .filter((r) =>
+          ['pending', 'approved for setup'].includes(r.status),
+        ).length
+      const board = button(
+        'Requests' + (waiting ? ' · ' + waiting : ''),
+        requests,
+        'askTab',
+      )
       tabs.replaceChildren(
         ...pair.map((p) => {
           const b = button(
@@ -707,8 +818,10 @@ async function update() {
           b.setAttribute('aria-pressed', String(slot === p.slot))
           return b
         }),
+        board,
       )
     }
+    window.dispatchEvent(new Event('board'))
     $('name').textContent = s.name || 'Unnamed'
     clock()
     if (!replay) render?.change(s)
@@ -748,4 +861,5 @@ clock()
 update()
 setInterval(clock, 3000)
 setInterval(update, 26000)
-if (location.pathname === '/creator') admin()
+if (new URLSearchParams(location.search).has('requests')) requests()
+else if (location.pathname === '/creator') admin()

@@ -1,3 +1,4 @@
+import { indexEvent, notebook, retrieve } from './study.mjs'
 import { ledger } from './ledger.mjs'
 import { browse, develop } from './lab.mjs'
 import { birth, migrate, publicView, propose, enact, schema } from './state.mjs'
@@ -76,6 +77,10 @@ async function save(tx, w, row) {
     bytes(JSON.stringify(w)) < 96000 && bytes(JSON.stringify(record)) < 65000,
     'capacity',
   )
+  if (((await tx.get('indexed1')) || 0) === w.seq - 1) {
+    await indexEvent(tx, record)
+    await tx.put('indexed1', w.seq)
+  }
   await tx.put({ life: w, [key(w.seq)]: record })
   if (!w.paused) await tx.setAlarm(w.due)
   else await tx.deleteAlarm()
@@ -210,6 +215,11 @@ export class Inhabitant {
         site: w.site,
         born: w.born,
         messages: w.messages?.slice(-3),
+        library: [
+          ...(
+            await db.list({ prefix: 'shared1:', reverse: true, limit: 3 })
+          ).values(),
+        ],
         builds: w.builds?.slice(-3),
       })
     if (p === '/fork') {
@@ -235,12 +245,34 @@ export class Inhabitant {
         ).values(),
       )
       return json({
-        entries: rows.map((r) => r.public).filter(Boolean),
+        entries: rows
+          .map((r) => r.public)
+          .filter(Boolean)
+          .map(({ sources, ...entry }) => entry),
         before: rows.length === 25 ? rows.at(-1).id : null,
       })
     }
     if (p === '/owner') {
       const b = await req.json()
+      if (b.op === 'notebook') return json(await notebook(db, b, key))
+      if (b.op === 'index')
+        return db.transaction(async (tx) => {
+          const cursor = (await tx.get('indexed1')) || 0
+          if (cursor >= w.seq) return json({ cursor, complete: true })
+          const rows = await tx.list({
+            prefix: 'event:',
+            start: key(cursor + 1),
+            end: key(w.seq + 1),
+            limit: 8,
+          })
+          let last = cursor
+          for (const row of rows.values()) {
+            check(row.id === ++last && row.life === w.id, 'continuity')
+            await indexEvent(tx, row)
+          }
+          await tx.put('indexed1', last)
+          return json({ cursor: last, complete: last === w.seq })
+        })
       if (b.op === 'launchPair' && this.slot === 1) {
         const r = await resident(this.env, 2).fetch(
           'https://internal/commission',
@@ -251,7 +283,8 @@ export class Inhabitant {
       if (b.op === 'labCheck') {
         const result = await develop({
           'main.js':
-            'function double(n){return n*2} function build(){return [{title:"Lab",text:String(double(21)),links:[["Again",0]]}]}',
+            'function double(n){return n*2} plot(JSON.parse(readFile("data/x.json")).map(double)); function build(){return [{title:"Lab",text:String(double(21)),links:[["Again",0]]}]}',
+          'data/x.json': '[1,2,3]',
           'test.js':
             'assert(double(6)===12);assert(Bezier(0,0,1,1)(0.5)===0.5);assert(typeof fetch==="undefined");print(double(21))',
         })
@@ -289,7 +322,11 @@ export class Inhabitant {
                     action: 'visit',
                     url: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript',
                   }
-                : { action: 'search', service: b.service, topic: 'geometry' },
+                : {
+                    action: 'search',
+                    service: b.service,
+                    topic: b.service === 'data' ? 'population GBR' : 'geometry',
+                  },
             ),
           )
         } catch (e) {
@@ -358,6 +395,8 @@ export class Inhabitant {
           slot: this.slot,
           plan: w.intent,
           stats: w.totals,
+          study: await db.get('stats1'),
+          mail: w.mail || [],
           interests: w.interests,
           reviewCount: w.reviewCount,
           firsts: w.firsts || {},
@@ -431,7 +470,29 @@ export class Inhabitant {
           check(!current.lease && w.seq === current.seq, 'busy')
           const v = migrate(current)
           let row
-          if (b.op === 'repairNotebook') {
+          if (b.op === 'reply') {
+            const text =
+              typeof b.text === 'string' && b.text.trim().slice(0, 450)
+            check(text, 'text')
+            v.mail = [
+              ...(v.mail || []).slice(-4),
+              { id: v.seq + 1, at: now, from: 'creator', text },
+            ]
+            row = { type: 'correspondence', text }
+          } else if (b.op === 'single') {
+            check(
+              v.paused &&
+                !v.lease &&
+                v.restUntil <= now &&
+                v.activity?.kind !== 'sleep' &&
+                (await tx.get('indexed1')) === v.seq,
+              'invalid',
+            )
+            v.paused = false
+            v.single = true
+            v.due = now + 2000
+            row = { type: 'single_wake' }
+          } else if (b.op === 'repairNotebook') {
             const prior = await tx.get(key(v.seq))
             check(
               prior?.decision?.pageError &&
@@ -525,12 +586,29 @@ export class Inhabitant {
       }
       async function later(time, issue) {
         w.due = time
+        if (issue && w.single) {
+          w.paused = true
+          delete w.single
+          w.issue = issue
+          await tx.put('life', w)
+          await tx.deleteAlarm()
+          return
+        }
         if (issue) w.issue = issue
         await tx.put('life', w)
         await tx.setAlarm(time)
       }
       if (w.lease?.until > now) return later(w.lease.until)
       if (w.due > now + 1000) return later(w.due)
+      if (w.single && w.lease) {
+        w.paused = true
+        delete w.single
+        w.lease = null
+        w.issue = 'interrupted'
+        await tx.put('life', w)
+        await tx.deleteAlarm()
+        return
+      }
       if (w.lease) {
         w.lease = null
         w.issue = 'interrupted'
@@ -540,7 +618,10 @@ export class Inhabitant {
         w.budget = { day: day(now), cap: cap(env), used: 0, avg: w.budget.avg }
       w.budget.cap = cap(env)
       w.slot = this.slot
-      const { messages, hold } = prompt({ ...w, peer }, now)
+      const { messages, hold } = prompt(
+        { ...w, peer, studies: await retrieve(tx, w) },
+        now,
+      )
       if (w.budget.used + hold > w.budget.cap || reset(now) - now < 105000)
         return later(reset(now), 'daily_reserve')
       w.calls++
@@ -570,6 +651,14 @@ export class Inhabitant {
           w.budget.used -= job.hold
           w.calls--
           w.lease = null
+          if (w.single) {
+            w.paused = true
+            delete w.single
+            w.issue = 'daily_reserve'
+            await tx.put('life', w)
+            await tx.deleteAlarm()
+            return
+          }
           w.issue = 'daily_reserve'
           w.due = reset(now)
           await tx.put('life', w)
@@ -664,6 +753,10 @@ export class Inhabitant {
                 w.calls < 10 ? 90000 : 1800000,
               )
       }
+      if (w.single) {
+        delete w.single
+        w.paused = true
+      }
       w.audit = [...w.audit.slice(-11), audit]
       await this.commit(tx, w, {
         type: published ? 'decision' : 'failure',
@@ -744,6 +837,7 @@ export default {
           const other = await r.json()
           a.other = {
             name: other.name,
+            requests: other.requests,
             id: other.id,
             slot: 3 - slot,
             site: other.site,
