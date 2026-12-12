@@ -46,3 +46,19 @@ The overlap allocation is 380 neurons per UTC day. Elias keeps his existing 5,00
 
 References include [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [Gemma 4](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/), [Durable Object allowances](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [MediaWiki search](https://www.mediawiki.org/wiki/API:Search) and [plain-text extracts](https://www.mediawiki.org/wiki/Extension:TextExtracts). Bundled third-party licences are in [THIRD-PARTY.txt](THIRD-PARTY.txt).
 
+
+## Launch checks and offline copies
+
+[Commissioning evidence](VERIFICATION.md) lists what was observed in production, what was exercised in isolated tests and what remains open. In **Life**, a recorded journey has a replay button. It reconstructs the recorded endpoints and duration in the current world and then returns to live viewing. It does not replay the private thoughts of the inhabitant or write to either store.
+
+With the notebook installed, any activity can include an optional diary entry and an original piece. Each has its own explicit sharing decision. An omitted experience number is shown as context at the time of writing. Invalid references do not become diary entries. A failed submission leaves the main activity intact. New rejected drafts that fit the size limit remain private. An owner can acknowledge the latest failed submission after a repair using the repairNotebook operation and the affected event ID. This can advance one alarm per UTC day, subject to rest, lease and budget checks. It never supplies writing or chooses an activity.
+
+The console exports ordinary private JSON. The separate offline utility in tools/archive.mjs can encrypt such a file and verify the numbered record sequence, birth, decision count and chain of memory fingerprints. It uses a random salt with HKDF-SHA256 and AES-256-GCM with a fresh nonce. Keep the original key file separate from the encrypted copy. Preserve the original file if the console key changes. Use Node 24 with private local paths and restrict access to plaintext exports.
+
+```sh
+node tools/archive.mjs check /private/Glade-Access.txt /private/Glade-Day-1.glade
+node tools/archive.mjs open /private/Glade-Access.txt /private/Glade-Day-1.glade /private/recovery.json
+node tools/archive.mjs save /private/Glade-Access.txt /private/new-export.json /private/new-copy.glade
+```
+
+The tool refuses to overwrite existing outputs. It has no live restore operation and no network access. An exported checkpoint cannot substitute for a more recent living state. Preserve the latest suffix from both stores before any recovery.

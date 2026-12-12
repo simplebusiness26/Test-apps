@@ -180,3 +180,61 @@ test('editable GLB includes nine animated clips with joint targets', () => {
   assert(doc.nodes.some((n) => n.name === 'Head'))
   assert(doc.meshes.length > 10)
 })
+test('owner notebook recovery honours chosen rest and runs at most once per UTC day through the alarm', async (t) => {
+  let now = Date.UTC(2026, 11, 12, 8)
+  t.mock.method(Date, 'now', () => now)
+  const db = new Store(),
+    store = new Store(),
+    vault = new Vault({ storage: store })
+  let calls = 0
+  const env = {
+    ENABLED: '1',
+    SHARE: 380,
+    SAFE: {
+      get: () => ({ fetch: (u, arg) => vault.fetch(new Request(u, arg)) }),
+      idFromName: (x) => x,
+    },
+    AI: {
+      run: async (_, p) => {
+        calls++
+        if (calls === 2)
+          assert.match(p.messages[0].content, /earlier notebook submission/)
+        return {
+          usage: { prompt_tokens: 900, completion_tokens: 120 },
+          response: JSON.stringify({
+            ...act,
+            action: 'sit',
+            minutes: calls === 1 ? 5 : 0,
+            page: { event: 999, content: 'Fixture' },
+          }),
+        }
+      },
+    },
+  }
+  const life = new Inhabitant({ storage: db }, env)
+  const owner = (body) =>
+    life.fetch(
+      new Request('https://local/owner', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    )
+  await life.fetch(new Request('https://local/commission', { method: 'POST' }))
+  assert.equal((await owner({ op: 'install', module: 'notebook' })).status, 200)
+  now = db.timer
+  await life.alarm()
+  const v = await db.get('life')
+  assert.equal((await owner({ op: 'repairNotebook', id: v.seq })).status, 409)
+  now = v.restUntil + 1
+  assert.equal((await owner({ op: 'repairNotebook', id: v.seq })).status, 200)
+  assert.equal((await owner({ op: 'repairNotebook', id: v.seq })).status, 409)
+  assert.equal(calls, 1)
+  now = db.timer
+  await life.alarm()
+  assert.equal(calls, 2)
+  assert.equal(
+    (await owner({ op: 'repairNotebook', id: (await db.get('life')).seq }))
+      .status,
+    409,
+  )
+})
