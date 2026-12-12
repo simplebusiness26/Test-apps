@@ -1,0 +1,562 @@
+import { viewer, paint, galleryModel } from './view.mjs'
+import { labels, stations } from '../src/places.mjs'
+import { creator } from './creator.mjs'
+const $ = (id) => document.getElementById(id)
+const glyphs = {
+  camera:
+    'M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0',
+  map: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
+  down: 'M6 9l6 6 6-6',
+  x: 'M5 5l14 14M5 19 19 5',
+  wide: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5',
+  frame:
+    'M6 6V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2M6 18v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  sun: 'M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  moon: 'M20 15.4A9 9 0 0 1 8.6 4a9 9 0 1 0 11.4 11.4Z',
+}
+function icon(el, id) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+    p = document.createElementNS(svg.namespaceURI, 'path')
+  for (let [k, v] of Object.entries({
+    viewBox: '0 0 24 24',
+    width: id === 'down' ? 16 : 21,
+    height: id === 'down' ? 16 : 21,
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': 1.85,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  }))
+    svg.setAttribute(k, v)
+  p.setAttribute('d', glyphs[id])
+  svg.append(p)
+  el.replaceChildren(svg)
+}
+document
+  .querySelectorAll('[data-icon]')
+  .forEach((el) => icon(el, el.dataset.icon))
+const stage = $('stage'),
+  canvas = $('view'),
+  panel = $('panel'),
+  body = $('body'),
+  menu = $('menu')
+let world,
+  render,
+  offset = 0,
+  noticeTimer,
+  lastFetch = 0,
+  cleaners = [],
+  latest = 0,
+  audio
+const desc = {
+  observe: 'Observing',
+  walk: 'Walk',
+  run: 'Run',
+  sleep: 'Sleeping',
+  sit: 'Sitting',
+  diary: 'Writing a diary entry',
+  reflection: 'Reflecting',
+  art: 'Drawing',
+  write: 'Writing',
+  music: 'Composing music',
+  model: 'Sculpting',
+  request: 'Requesting a capability',
+  research: 'Researching',
+  invention: 'Designing an invention',
+  code: 'Programming',
+  style: 'Changing appearance',
+  place: 'Decorating',
+  move_object: 'Moving a furnishing',
+  recall: 'Looking back',
+  rename: 'Choosing a name',
+  expansion: 'New addition',
+}
+const where = (s) =>
+  labels[s] || world?.objects.find((o) => o.site === s)?.kind || s
+const when = (t) =>
+  new Date(t).toLocaleString('en-GB', {
+    timeZone: 'Europe/London',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+function node(type, txt, cls) {
+  const el = document.createElement(type)
+  if (txt != null) el.textContent = txt
+  if (cls) el.className = cls
+  return el
+}
+function button(label, fn, cls) {
+  const b = node('button', label, cls)
+  b.onclick = fn
+  return b
+}
+function notice(t) {
+  $('notice').textContent = t
+  $('notice').hidden = false
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => ($('notice').hidden = true), 4500)
+}
+function clear() {
+  for (let f of cleaners) f()
+  cleaners = []
+  body.replaceChildren()
+}
+function open(t) {
+  clear()
+  $('heading').textContent = t
+  menu.hidden = true
+  if (!panel.open) panel.showModal()
+  panel.scrollTop = 0
+}
+panel.onclose = clear
+$('close').onclick = () => panel.close()
+panel.onclick = (e) => {
+  if (e.target === panel && e.clientX < panel.getBoundingClientRect().left)
+    panel.close()
+}
+function setMode(m, site) {
+  render?.set(m, site)
+  $('mode').textContent = m === 'Visit' ? where(site) : m
+  menu.hidden = true
+}
+function select(name, items) {
+  if (!menu.hidden && menu.dataset.name === name) {
+    menu.hidden = true
+    return
+  }
+  menu.dataset.name = name
+  menu.hidden = false
+  menu.replaceChildren(...items.map(([label, fn]) => button(label, fn)))
+}
+$('camera').onclick = () =>
+  select(
+    'camera',
+    ['Follow', 'Portrait', 'Cinema', 'Overhead', 'World'].map((m) => [
+      m,
+      () => setMode(m),
+    ]),
+  )
+$('places').onclick = () => {
+  if (world)
+    select('world', [
+      [world.name || 'Inhabitant', () => setMode('Follow')],
+      ...stations(world).map((s) => [where(s), () => setMode('Visit', s)]),
+    ])
+}
+canvas.addEventListener('pointerdown', () => (menu.hidden = true))
+function inspect(o) {
+  open(o.label)
+  body.append(
+    node('p', o.what),
+    button('View ' + where(o.site), () => {
+      panel.close()
+      setMode('Visit', o.site)
+    }),
+    button(
+      'Follow ' + world.name,
+      () => {
+        panel.close()
+        setMode('Follow')
+      },
+      'subtle',
+    ),
+  )
+  if (['lab', 'studio', 'music', 'library'].includes(o.site))
+    body.append(
+      button('Browse creations', () => archive('Creations'), 'subtle'),
+    )
+}
+function quiet(v) {
+  stage.classList.toggle('quiet', v)
+  $('show').hidden = !v
+  menu.hidden = true
+}
+$('wide').onclick = () => quiet(true)
+$('show').onclick = () => quiet(false)
+function vertical(v) {
+  quiet(v)
+  $('show').hidden = true
+  $('capture').hidden = !v
+  stage.classList.toggle('vertical', v)
+  render?.vertical(v)
+}
+$('portrait').onclick = () => vertical(true)
+$('leave').onclick = () => vertical(false)
+function download(blob, name) {
+  const a = node('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+}
+$('record').onclick = () => {
+  if (!window.MediaRecorder || !canvas.captureStream) {
+    notice('Use your phone’s screen recorder in this view.')
+    return
+  }
+  try {
+    const stream = canvas.captureStream(24),
+      type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) =>
+        MediaRecorder.isTypeSupported(t),
+      )
+    const r = new MediaRecorder(stream, type ? { mimeType: type } : {}),
+      data = []
+    r.ondataavailable = (e) => {
+      if (e.data.size) data.push(e.data)
+    }
+    r.onstop = () => {
+      download(
+        new Blob(data, { type: r.mimeType }),
+        'Glade-' + Date.now() + (r.mimeType.includes('mp4') ? '.mp4' : '.webm'),
+      )
+      stream.getTracks().forEach((t) => t.stop())
+      $('record').disabled = $('leave').disabled = false
+      $('record').textContent = 'Record 12s'
+    }
+    r.start()
+    $('record').disabled = $('leave').disabled = true
+    $('record').textContent = 'Recording…'
+    setTimeout(() => {
+      if (r.state === 'recording') r.stop()
+    }, 12000)
+  } catch {
+    notice('Recording unavailable here. Use screen recording in vertical mode.')
+  }
+}
+function clock() {
+  let at = Date.now() + offset
+  $('time').textContent = new Date(at).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/London',
+  })
+  if (!world) return
+  const h = new Date(at).getUTCHours(),
+    glyph = h < 6 || h > 18 ? 'moon' : 'sun',
+    cel = $('clock').firstElementChild
+  if (cel.dataset.icon !== glyph) {
+    cel.dataset.icon = glyph
+    icon(cel, glyph)
+  }
+  const act = world.activity,
+    ok = Date.now() - lastFetch < 60000 && !world.paused
+  $('signal').textContent = ok ? 'Live' : world.paused ? 'Paused' : 'Last seen'
+  $('signal').classList.toggle('online', ok)
+  $('day').textContent = 'Day ' + (1 + Math.floor((at - world.born) / 86400000))
+  let what = desc[act?.kind] || 'Awaiting a decision'
+  if (act && at < act.start + act.travel)
+    what = act.kind === 'run' ? 'Running to' : 'Walking to'
+  else if (['walk', 'run'].includes(act?.kind)) what = 'At'
+  const label = where(world.site)
+  if (world.issue || world.paused)
+    what = world.paused
+      ? 'Clock paused'
+      : world.issue === 'daily_reserve'
+        ? 'Waiting for today’s budget to reset'
+        : 'Waiting to retry'
+  $('activity').textContent =
+    what +
+    ' ' +
+    (['Observing', 'At', 'Walking to', 'Running to'].includes(what)
+      ? 'the ' + label.toLowerCase()
+      : ' · ' + label)
+}
+function about() {
+  open('Life in the glade')
+  body.append(
+    node(
+      'p',
+      'One inhabitant chooses how to spend its days. The clock keeps running when you leave. Your camera moves only your view.',
+    ),
+  )
+  if (world) {
+    const info = node('div', null, 'details')
+    info.append(
+      node('small', 'Chosen identity'),
+      node('h3', world.name),
+      node('p', world.identity),
+      node('small', 'Current goal'),
+      node('p', world.goal),
+    )
+    body.append(
+      info,
+      node(
+        'p',
+        world.weather +
+          ' · London time\nBorn ' +
+          when(world.born) +
+          '\n' +
+          world.count +
+          ' decisions · ' +
+          world.budget.used.toFixed(1) +
+          ' neurons used today',
+      ),
+    )
+    if (world.issue)
+      body.append(
+        node('p', 'Clock status · ' + world.issue.replaceAll('_', ' ')),
+      )
+  }
+  body.append(
+    node(
+      'p',
+      'Drag to orbit and pinch to zoom. Tap a furnishing for a closer look. The animated poses interpret real decisions. Only work the inhabitant chooses to share appears here.',
+      'muted',
+    ),
+    button('Life history', () => archive('Life')),
+    button('Creator console', admin, 'subtle'),
+  )
+}
+$('brand').onclick = $('clock').onclick = about
+function play(notes) {
+  audio?.close()
+  audio = new AudioContext()
+  let t = audio.currentTime + 0.1
+  for (const [n, b] of notes) {
+    const o = audio.createOscillator(),
+      g = audio.createGain()
+    o.type = 'triangle'
+    o.frequency.value = 440 * 2 ** ((n - 69) / 12)
+    const duration = b * 0.43
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.23, t + 0.016)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duration + 0.18)
+    o.connect(g)
+    g.connect(audio.destination)
+    o.start(t)
+    o.stop(t + duration + 0.2)
+    t += duration
+  }
+}
+function card(e, tab) {
+  const a = node('article'),
+    work = e.work
+  a.append(node('time', when(e.at) + ' · #' + e.id))
+  if (tab === 'Life') {
+    a.append(
+      node(
+        'h3',
+        (desc[e.kind] || e.kind) + (e.site ? ' · ' + where(e.site) : ''),
+      ),
+    )
+    if (e.name) a.append(node('p', e.name + ' · ' + e.identity))
+    if (e.goal) a.append(node('p', e.goal))
+    if (e.look)
+      a.append(
+        node(
+          'p',
+          Object.entries(e.look)
+            .map(([k, v]) => k + ' ' + v)
+            .join(' · '),
+        ),
+      )
+    if (e.module) a.append(node('p', e.module))
+    if (e.sources)
+      for (const src of e.sources) {
+        const link = node('a', src.title + ' ↗')
+        link.href = src.url
+        link.target = '_blank'
+        link.rel = 'noreferrer'
+        a.append(link)
+      }
+    if (work)
+      a.append(
+        button(
+          work.title,
+          () => archive(e.kind === 'diary' ? 'Diary' : 'Creations', e.id),
+          'subtle',
+        ),
+      )
+    return a
+  }
+  if (!work) return a
+  const x = work.content
+  a.append(node('h3', work.title))
+  if (e.kind !== 'diary')
+    a.append(
+      node(
+        'small',
+        [e.kind, work.project, work.done ? 'Complete' : 'In progress']
+          .filter(Boolean)
+          .join(' · '),
+      ),
+    )
+  if (e.kind === 'art') {
+    const c = node('canvas')
+    c.width = c.height = 720
+    paint(c, x)
+    a.append(
+      c,
+      button('Save drawing', () =>
+        c.toBlob((b) => download(b, 'Glade-' + e.id + '.png')),
+      ),
+    )
+  } else if (e.kind === 'model') {
+    const c = node('canvas')
+    c.hidden = true
+    a.append(
+      c,
+      button('View in 3D', (ev) => {
+        c.hidden = false
+        cleaners.push(galleryModel(c, x))
+        ev.target.remove()
+      }),
+    )
+    c.width = c.height = 1
+  } else if (e.kind === 'music') {
+    a.append(
+      button('Play ' + x.length + ' notes', () => play(x)),
+      button(
+        'Stop',
+        () => {
+          audio?.close()
+          audio = null
+        },
+        'subtle',
+      ),
+    )
+  } else if (e.kind === 'code')
+    a.append(node('pre', x.source), node('p', 'Output\n' + x.output.join('\n')))
+  else a.append(node('p', x))
+  if (work.analysis) a.append(node('p', work.analysis, 'muted'))
+  for (const ref of work.refs || [])
+    a.append(
+      button('See work #' + ref, () => archive('Creations', ref), 'subtle'),
+    )
+  if (e.kind !== 'art')
+    a.append(
+      button(
+        'Save work',
+        () =>
+          download(
+            new Blob([typeof x === 'string' ? x : JSON.stringify(x, null, 2)], {
+              type: 'text/plain',
+            }),
+            'Glade-' + e.id + '.txt',
+          ),
+        'subtle',
+      ),
+    )
+  return a
+}
+async function history(before) {
+  const r = await fetch('/api/history' + (before ? '?before=' + before : ''))
+  if (!r.ok) throw Error()
+  return r.json()
+}
+async function archive(tab, ref) {
+  open(tab)
+  const input = node('input')
+  input.type = 'search'
+  input.placeholder = 'Search ' + tab.toLowerCase()
+  input.setAttribute('aria-label', input.placeholder)
+  const results = node('section'),
+    more = button('Earlier entries', () => loadMore()),
+    message = node('p', 'Reading the archive…', 'muted')
+  let entries = [],
+    next = null,
+    done = false
+  body.append(input, results, message, more)
+  more.hidden = true
+  function filter() {
+    let q = input.value.trim().toLowerCase()
+    const show = entries.filter(
+      (e) =>
+        (!ref || e.id === ref) &&
+        (tab === 'Life' ||
+          (e.work && (tab === 'Diary') === (e.kind === 'diary'))) &&
+        (!q ||
+          (JSON.stringify(e) + ' ' + when(e.at)).toLowerCase().includes(q)),
+    )
+    results.replaceChildren(...show.map((e) => card(e, tab)))
+    message.hidden = show.length > 0
+    message.textContent = q
+      ? 'No matches on these pages.'
+      : tab === 'Diary'
+        ? 'No public diary entries yet.'
+        : tab === 'Creations'
+          ? 'No work has been shared here yet.'
+          : 'No public events yet.'
+    more.hidden = done
+  }
+  async function loadMore() {
+    more.disabled = true
+    try {
+      do {
+        const page = await history(next)
+        entries.push(...page.entries)
+        next = page.before
+        done = !next
+      } while (ref && next && next > ref && entries.length < 300)
+      filter()
+    } catch {
+      message.textContent = 'The archive is unavailable. Try again shortly.'
+    }
+    more.disabled = false
+  }
+  input.oninput = () => {
+    ref = null
+    filter()
+  }
+  await loadMore()
+}
+document
+  .querySelectorAll('[data-tab]')
+  .forEach(
+    (b) =>
+      (b.onclick = () =>
+        b.dataset.tab === 'Watch' ? setMode('Follow') : archive(b.dataset.tab)),
+  )
+const admin = () => creator({ body, node, button, open, download, when })
+async function update() {
+  if (document.hidden) return
+  try {
+    const res = await fetch('/api/world')
+    if (!res.ok) throw Error()
+    const s = await res.json()
+    lastFetch = Date.now()
+    offset = s.serverTime - lastFetch
+    world = s
+    $('name').textContent = s.name || 'Unnamed'
+    clock()
+    render?.change(s)
+    if (s.seq > latest && !s.activity?.painting) {
+      latest = s.seq
+      if (s.latestArt) render?.art(s.latestArt)
+      else if (s.audit.some((a) => a.kind === 'art'))
+        history()
+          .then((r) => {
+            const a = r.entries.find((x) => x.kind === 'art' && x.work)
+            if (a) render?.art(a.work.content)
+          })
+          .catch(() => {})
+    }
+  } catch {
+    if (!world) $('loading').textContent = 'Waiting for the glade…'
+    clock()
+  }
+}
+try {
+  render = viewer(canvas, inspect)
+} catch (e) {
+  console.error(e)
+  $('loading').textContent = '3D requires WebGL 2'
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    vertical(false)
+    menu.hidden = true
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) update()
+})
+clock()
+update()
+setInterval(clock, 3000)
+setInterval(update, 26000)
+if (location.pathname === '/creator') admin()

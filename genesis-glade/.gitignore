@@ -1,0 +1,5 @@
+node_modules
+dist/web.mjs
+*.blend1
+.wrangler
+.dev.vars
