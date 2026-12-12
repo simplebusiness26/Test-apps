@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Genesis · Field journal</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c2126;color:#fff6df;font:16px system-ui}main{max-width:880px;margin:auto;padding:18px}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}h1,h2{font:normal 42px Georgia;margin:8px 0}h2{font-size:25px}small,label{color:#b4d2ca;font-size:12px;letter-spacing:1px}button,select{padding:11px 13px;background:#1a383c;border:1px solid #486568;color:inherit;border-radius:22px;font:inherit;cursor:pointer}button:first-child,button[aria-pressed=true]{background:#ffce82;color:#132d31}svg{display:block;width:100%;background:#113742;border-radius:16px;margin:16px 0}section{padding:15px 0;border-bottom:1px solid #365054}p{line-height:1.5;color:#d0e1d8;margin:8px 0}b{color:#ffce82}article{padding:10px 0}#places{justify-content:flex-start}#places button{font-size:14px;padding:9px;background:#18373d;color:white}#places [aria-pressed=true]{border-color:#ffce82;color:#ffce82}#log{max-height:320px;overflow:auto}#day{font:26px Georgia}footer{padding:20px 0}
+</style><main><header><div><small id="kind"></small><h1>Genesis</h1></div><div id="day"></div></header>
+<nav id="controls"></nav>
+<svg viewBox="0 0 420 315" role="img" aria-label="Map of three territories. Each gold dot is a living citizen.">
+<defs><pattern id="sea" width="31" height="23" patternUnits="userSpaceOnUse"><path d="M4 10q4 3 9 0" stroke="#65b5b5" opacity=".22" fill="none"/></pattern>
+<path id="land" d="M48 120L80 92 115 95 147 70 202 64 230 26 265 17 306 39 315 66 375 100 385 135 350 157 384 192 359 238 315 249 280 286 231 272 209 230 172 216 142 254 93 247 56 219 57 195 22 178 28 144Z"/>
+<g id="peak"><path fill="#48645c" d="M-22 12L0 -20 23 12Z"/><path fill="#eae6d3" d="M-11 -4L0 -20 10 -6 3 -8 -2 -4 -5 -8Z"/></g>
+<g id="tree"><path fill="#235944" d="M0 -10L-6 1H-3L-8 8H8L3 1H6Z"/></g></defs>
+<rect width="420" height="315" fill="url(#sea)"/><use href="#land" fill="#315d62" stroke="#26535b" stroke-width="20" stroke-linejoin="round"/><use href="#land" fill="#8ba776" stroke="#e0cc91" stroke-width="5" stroke-linejoin="round"/>
+<path d="M235 40Q200 99 221 147T260 277" stroke="#438693" stroke-width="9" fill="none"/>
+<g id="terrain"></g><g id="dots"></g><g fill="#fff6df" font-family="Georgia" font-size="16" text-anchor="middle" stroke="#102e32" stroke-width="5" paint-order="stroke"><text x="111" y="204">First Shore</text><text x="288" y="126">Highland</text><text x="307" y="235">Riverbend</text></g></svg>
+<nav id="places"></nav><p id="info"></p><small>● One gold dot per resident</small>
+<section><div class="line"><h2>Follow a citizen</h2><select aria-label="Citizen" id="person"></select></div><div id="life"></div></section>
+<section><h2>Field journal</h2><div id="log"></div></section><footer><small id="note"></small></footer></main>
+<script>
+const $=id=>document.getElementById(id)
+const centres=[[111,151],[288,81],[307,192]]
+let site=0,world,timer
+function button(id,title,fn){
+ const b=document.createElement('button');b.textContent=title;b.onclick=fn;$(id).append(b);return b
+}
+function paint(){
+ const w=world
+ $('day').textContent='Day '+w.day
+ $('places').replaceChildren()
+ let land='',dots=''
+ w.settlements.forEach((s,i)=>{
+ const [x,y]=centres[i]
+ button('places',s.name+' · '+s.population,()=>{site=i;paint()}).setAttribute('aria-pressed',site===i)
+ for(let j=0;j<Math.min(14,Math.ceil(s.wood/9));j++){
+ const t=j*2.4,r=35+j%4*5
+ land+='<use href="#tree" transform="translate('+(x+r*Math.cos(t))+' '+(y+.68*r*Math.sin(t))+')"/>'
+ }
+ for(let j=0;j<s.plots;j++)land+='<rect x="'+(x-32+j%7*9)+'" y="'+(y+23+5*Math.floor(j/7))+'" width="8" height="4" fill="#dba34b"/>'
+ for(let j=0;j<s.population;j++){
+ const t=j*2.4,r=5*Math.sqrt(j)
+ dots+='<circle cx="'+(x+r*Math.cos(t))+'" cy="'+(y+.8*r*Math.sin(t))+'" r="3.4" stroke="#533d22" fill="#ffe08d"/>'
+ }
+ })
+ $('terrain').innerHTML=land+'<use href="#peak" x="245" y="53"/><use href="#peak" x="268" y="46"/>'
+ $('dots').innerHTML=dots
+ const s=w.settlements[site]
+ $('info').textContent=s.name+'  ·  '+s.food+' wild food  ·  '+s.wood+' wood  ·  '+s.plots+' farms  ·  '+s.workshops+' workshops'
+ if(!$('person').length)for(const p of w.people)$('person').add(new Option(p.name,p.id))
+ const p=w.people.find(p=>p.id===$('person').selectedIndex+1)
+ $('life').innerHTML='<p>'+p.site+' · '+(p.alive?p.food+' food · '+p.goods+' tools':'Deceased')+'</p>'+p.memory.slice().reverse().map(m=>'<p><b>'+m.day+'</b> · '+m.result+' <small>'+({learned:'learned choice',explore:'trial',agree:'usual choice'}[m.mode]||'')+'</small></p>').join('')
+ $('log').innerHTML=w.history.map(e=>'<article><b>Day '+e.day+'</b> · '+e.text+'</article>').join('')
+}
+$('person').onchange=()=>{site=world.settlements.findIndex(s=>s.name===world.people[$('person').selectedIndex].site);paint()}
+// SOURCE
+</script></html>
