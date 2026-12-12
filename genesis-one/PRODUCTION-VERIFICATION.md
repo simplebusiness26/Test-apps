@@ -1,0 +1,15 @@
+# Genesis: One production verification
+
+12 December 2026, times UTC. [Live observation](https://genesis-one.ai-seo.workers.dev/). The existing world retained its original birth timestamp. No original Genesis changes, paid plan changes or GitHub Actions were made for this verification.
+
+## Provider and memory evidence
+
+- The historic implementation swallowed inference and decode errors, so the exact original exception is unavailable. At 06:33:52 the old call was replayed from the existing object alarm. Gemma returned reasoning and a length stop without final decision content. This reproduced the visible failure without publishing any raw reasoning or private memory.
+- At 06:34:53 Gemma 4 26B chose the name Elias, the goal “Establish a permanent settlement” and moved to the grove. The journal recorded the move completed at 06:36:23. Workers AI reported 288 input tokens and 64 output tokens, equivalent to 4.364 neurons using the published rates.
+- Updated validation handles nullable unused fields and ignores irrelevant metadata without granting capabilities. Provider error 5028 identified the old Qwen backup as deprecated. The deployed configuration lists GPT-OSS 20B as backup, but the following acceptance result used Gemma, not the backup.
+- At 06:50:27, another independent Durable Object alarm called Gemma in the retained world. Elias chose to gather wood. The memory receipt from the first successful call matched the input receipt for the second, proving that the next inference received the saved memory. The provider reported 367 input tokens and 59 output tokens, equivalent to 4.946 neurons. The existing world showed both decisions without a manual trigger. Public observation returned HTTP 200; anonymous POST to the world endpoint returned 405.
+- The live health revision, `one-inference-adaptive-v5`, matches Test-apps source `1cb17c1f6bde4ec4d6cc9cbc1a10ad7b34695125` and authenticated deployment `45530ff15ef1cbc29e3033af268a67b97a904bfa`.
+
+## £0 budget and limits
+
+The fixed request count and fixed 15-minute interval are removed. The loop paces itself using its own provider-reported token usage, converted to neurons using [Cloudflare’s published rates](https://developers.cloudflare.com/workers-ai/platform/pricing/). Calls with missing token totals retain a conservative reservation. Both shown intervals hit the current 90-second minimum; that does not establish a long-run decision rate. The project budget is 5,000 neurons/day, leaving 4,500 for other apps and 500 of margin in the confirmed Workers Free account’s 10,000-neuron allowance. The bridge could check account-wide usage at deployment, but Cloudflare denied permission to provide an ongoing account-analytics credential, so the deployed loop does not borrow unused capacity from other apps. At budget exhaustion it schedules its wake for just after 00:00 UTC. A local production-path test using a simulated time rollover verified pause, daily reset, resumption and identity retention; a live midnight rollover was not part of this check.
