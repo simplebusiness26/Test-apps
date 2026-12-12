@@ -1,3 +1,4 @@
+import { proof } from './proof.mjs'
 import { executeSnippet, motion } from './studio.mjs'
 import { investigate, retrieve } from './study.mjs'
 import { instructions, feedback, extraTool } from './executive.mjs'
@@ -68,6 +69,7 @@ ${
     : ''
 }
 ${instructions(w)}
+To inspect your artwork recall with ref and inspect:true for sampled 16x16 pixels, top row first. Indices 0-9 A-Z a-z into palette, 0 background. Fine details may disappear.
 Visit options: engine basic (default), kitesurf (lightweight browser beta) or chromium (fuller browser). Both render one page, budget limited, no logins. Prior reading is reused unless repeatReason is given. Research topics and source titles are public. Never put personal data in searches. Research notes: action note, topic, finding in your own words based on prior evidence, related:[earlier research IDs], optional gap and project. Reuse evidence via lookup or recall.
 ${w.comparison ? 'The creator asks for your own public assessment. Add browserOpinion:{"choice":"kitesurf" or "chromium" or "both" or "undecided","why":"a brief explanation in your own words"}. Judge only the supplied two trial results from the same page. elapsed is measured milliseconds, used is reported browser ms if available. You did not personally run the tests. You can decline. Continue choosing your own action independently.' : ''}
 ${w.name ? 'If stuck, check past failures and unmet steps. A failed search is not evidence that nothing exists. You may simplify the query, use another service, test a hypothesis, save a small working draft, request help or leave the problem. No requirement to produce or publish. Lab accepts real JavaScript via develop or a code piece. Recovered works are your previously rejected source re-run unchanged by the owner. Use ref to revise. For visit use engine pdf with a public PDF or arxiv.org/pdf/ID and optional offset in characters. Each extract is saved. For model, optional motion is [[partIndexFromZero,axis x/y/z,secondsPerCycle 1..60,angleDegrees -360..360]]. Music accepts optional voice sine/triangle/sawtooth/square.' : ''}
@@ -161,6 +163,7 @@ export function decode(body) {
       'site',
       'title',
       'content',
+      'inspect',
       'files',
       'entry',
       'text',
@@ -335,11 +338,18 @@ export async function perform(raw, w, db, send) {
     const record =
       (row?.rejectedCode != null ? { content: row.rejectedCode } : null) ||
       row?.recovered ||
-      row?.decision?.pages?.find((p) => raw.file && p.kind === 'develop') ||
+      row?.decision?.pages?.find((p) =>
+        raw.file
+          ? p.kind === 'develop'
+          : raw.inspect === true && p.kind === 'art',
+      ) ||
       row?.decision
     check(record, 'unknown_ref')
     const file = str(raw.file, 64)
-    if (file) {
+    if (raw.inspect === true) {
+      check(record.kind === 'art', 'art_format')
+      d.recalled = JSON.stringify(proof(record.content))
+    } else if (file) {
       check(
         record.kind === 'develop' && Object.hasOwn(record.content.files, file),
         'unknown_ref',

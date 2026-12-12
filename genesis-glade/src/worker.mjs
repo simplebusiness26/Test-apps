@@ -1,3 +1,5 @@
+import { releaseSite } from './publishing.mjs'
+import { grant, access, webSearch } from './access.mjs'
 import { recoverDraft, readPDF, pdfSample } from './studio.mjs'
 import { render, browserGate, sample } from './browser.mjs'
 const browserPool = (env, b) =>
@@ -196,6 +198,18 @@ export class Inhabitant {
       p = url.pathname,
       now = Date.now(),
       db = this.db
+    if (/^\/site\/[1-9][0-9]{0,9}$/.test(p)) {
+      const html = await db.get('site1:' + p.split('/')[2])
+      if (!html) return reject()
+      return new Response(html, {
+        headers: {
+          ...headers,
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy':
+            "sandbox; default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        },
+      })
+    }
     if (p === '/commission') {
       if (
         (await db.get('life')) ||
@@ -294,6 +308,15 @@ export class Inhabitant {
     }
     if (p === '/owner') {
       const b = await req.json()
+      if (b.op === 'webGrant') {
+        if (w.lease) return reject(409)
+        try {
+          await grant(db, w.id, this.env.OWNER_HASH, b)
+          return json(await access(db, w.id))
+        } catch {
+          return reject(400)
+        }
+      }
       if (b.op === 'browserCheck') {
         try {
           return json(
@@ -544,6 +567,8 @@ export class Inhabitant {
         )
         return json({
           creations,
+          hosted: w.hosted || [],
+          life: w.id,
           before: rows.length === 24 ? rows.at(-1).id : null,
         })
       }
@@ -556,6 +581,7 @@ export class Inhabitant {
           stats: w.totals,
           recovered: w.recovered,
           failedQueries: w.failedQueries,
+          webAccess: await access(db, w.id),
           study: await db.get('stats1'),
           mail: w.mail || [],
           libraries: w.libraries || [],
@@ -636,7 +662,8 @@ export class Inhabitant {
           check(!current.lease && w.seq === current.seq, 'busy')
           const v = migrate(current)
           let row
-          if (b.op === 'compareBrowsers') {
+          if (b.op === 'publishSite') row = await releaseSite(tx, v, b, key)
+          else if (b.op === 'compareBrowsers') {
             check(
               survey?.kitesurf && survey?.chromium && !v.comparison,
               'missing',
@@ -796,7 +823,12 @@ export class Inhabitant {
       w.budget.cap = cap(env)
       w.slot = this.slot
       const { messages, hold } = prompt(
-        { ...w, peer, studies: await retrieve(tx, w) },
+        {
+          ...w,
+          peer,
+          webAccess: await access(tx, w.id),
+          studies: await retrieve(tx, w),
+        },
         now,
       )
       if (w.budget.used + hold > w.budget.cap || reset(now) - now < 105000)
@@ -883,6 +915,7 @@ export class Inhabitant {
         {
           ...job.w,
           peer,
+          searchPublic: (q) => webSearch(db, job.w.id, env.OWNER_HASH, q),
           readDocument: (url, offset) => readPDF(url, env.AI, offset),
           renderPage: (engine, url) =>
             render(
@@ -1019,6 +1052,11 @@ export default {
       }
     }
     if (!['GET', 'HEAD'].includes(req.method)) return reject(405)
+    const site = p.match(/^\/sites\/([12])\/([1-9][0-9]{0,9})$/)
+    if (site)
+      return resident(env, Number(site[1])).fetch(
+        'https://internal/site/' + site[2],
+      )
     if (p === '/health')
       return json({
         experiment: 'genesis-glade',

@@ -407,6 +407,64 @@ export function creator({
     )
     const tools = node('details', null, 'options')
     tools.append(node('summary', 'Manage tools for ' + w.name))
+    if (s.webAccess) {
+      const grant = node('details', null, 'options'),
+        token = node('input')
+      token.type = 'password'
+      token.autocomplete = 'off'
+      token.placeholder = 'Tavily API key'
+      token.spellcheck = false
+      token.autocapitalize = 'none'
+      grant.append(
+        node(
+          'summary',
+          'General web search · ' + (s.webAccess.enabled ? 'Key saved' : 'Off'),
+        ),
+        node(
+          'p',
+          'Tavily basic search only. ' +
+            s.webAccess.used +
+            ' of ' +
+            s.webAccess.cap +
+            ' requests today for ' +
+            w.name +
+            '. Queries go to Tavily. Use only a free account with billing off. Saving a key does not verify it.',
+        ),
+      )
+      if (s.webAccess.enabled)
+        grant.append(
+          button('Disconnect ' + w.name, () =>
+            act('webGrant', { revoke: true }, 'Search key removed.'),
+          ),
+        )
+      else
+        grant.append(
+          token,
+          button('Connect free search', () => {
+            if (!/^tvly-[A-Za-z0-9_-]{16,160}$/.test(token.value.trim())) {
+              token.value = ''
+              alert('Check the Tavily key.')
+              return
+            }
+            if (
+              !confirm(
+                'I confirm this is a free account with paid usage disabled. Enable read-only searches for ' +
+                  w.name +
+                  '?',
+              )
+            )
+              return
+            const value = token.value.trim()
+            token.value = ''
+            act(
+              'webGrant',
+              { token: value, freeOnly: true },
+              'Search key saved for ' + w.name + '.',
+            )
+          }),
+        )
+      tools.append(grant)
+    }
     for (const ref of s.libraries || [])
       tools.append(
         button(
@@ -683,11 +741,58 @@ export function creator({
             more.disabled = true
             try {
               const result = await call('works', { before })
-              for (const e of result.creations)
+              for (const e of result.creations) {
                 list.append(
                   node('small', e.work.share ? 'Public' : 'Private'),
                   workCard(e, 'Creations'),
                 )
+                if (
+                  e.kind === 'develop' &&
+                  e.work.share &&
+                  e.work.content?.result?.status === 'ran' &&
+                  e.work.content.result.pages?.length
+                ) {
+                  const live = result.hosted.includes(e.id)
+                  const url = location.origin + '/sites/' + slot + '/' + e.id
+                  if (live) {
+                    const link = node('a', 'Open hosted site')
+                    link.href = url
+                    link.target = '_blank'
+                    link.rel = 'noopener noreferrer'
+                    list.append(link)
+                  }
+                  list.append(
+                    button(
+                      live ? 'Withdraw site' : 'Publish this version',
+                      async () => {
+                        if (
+                          !confirm(
+                            (live ? 'Withdraw' : 'Make publicly available') +
+                              ' this exact version at ' +
+                              url +
+                              '? Source history will remain.',
+                          )
+                        )
+                          return
+                        try {
+                          await call('publishSite', {
+                            life: result.life,
+                            ref: e.id,
+                            publish: !live,
+                          })
+                          await dashboard(
+                            live ? 'Site withdrawn.' : 'Published at ' + url,
+                          )
+                        } catch {
+                          alert(
+                            'Release could not be confirmed. Reopen saved creations to check.',
+                          )
+                        }
+                      },
+                    ),
+                  )
+                }
+              }
               if (!list.children.length && !result.before)
                 list.append(node('p', 'No creations have been saved yet.'))
               before = result.before

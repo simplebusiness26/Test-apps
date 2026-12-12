@@ -49,6 +49,7 @@ export async function investigate(d, raw, w, db, key, run) {
             ? 'visit-' + raw.engine
             : 'visit'
         : [
+              'web',
               'data',
               'papers',
               'repos',
