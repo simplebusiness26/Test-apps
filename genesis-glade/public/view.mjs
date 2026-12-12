@@ -1,3 +1,4 @@
+import { rehearsal } from './maw.mjs'
 import * as T from 'three'
 import { makeWorld, sculpture, poseModel } from './world.mjs'
 import { inhabitant } from './rig.mjs'
@@ -238,10 +239,26 @@ export function viewer(canvas, inspect) {
       Visit: [0.12, 0.414, 6.84],
     }[m]
   }
+  let play
+  const preview = new URLSearchParams(location.search).get('preview') === 'maw'
   function render(ms) {
     requestAnimationFrame(render)
     if (!state || document.hidden || ms - prev < (reduced ? 55 : 30)) return
     if (w !== canvas.clientWidth || h !== canvas.clientHeight) resize()
+    if (preview) {
+      if (!play) {
+        play = rehearsal(renderer, state)
+        document.body.classList.add('rehearsal')
+        const exit = document.createElement('a')
+        exit.href = '/'
+        exit.id = 'exitRehearsal'
+        exit.textContent = 'Preview · ' + state.name + ' · Return to live Glade'
+        document.body.append(exit)
+      }
+      prev = ms
+      play(ms)
+      return
+    }
     const delta = ms - prev
     prev = ms
     now = Date.now() + offset

@@ -45,8 +45,8 @@ test('scoped basic search, no token return, revocation, retained usage and isola
   await assert.rejects(search())
   await grant(db, 'west', owner, b)
   assert.equal((await access(db, 'west')).used, 2)
-  for (let i = 2; i < 12; i++) await search()
-  await assert.rejects(search(), /permissions/)
+  for (let i = 2; i < 5; i++) await search('painting ' + i)
+  await assert.rejects(search('another query'), /permissions/)
 })
 test('sampled pixels respect layer order, clipping and round strokes', () => {
   const r = proof({
@@ -97,4 +97,65 @@ test('hosting is pinned, explicitly approved and revocable, never serves code or
   await releaseSite(db, v, { ...b, publish: false }, (x) => x)
   assert(!db.has('site1:5'))
   assert.equal(db.get(5).decision, d)
+})
+import { worldSearch } from '../src/access.mjs'
+test('world library survives both slots and key rotation, checks gaps and monthly limit before network', async () => {
+  const db = new Map()
+  db.put = db.set
+  db.transaction = (f) => f(db)
+  let calls = 0
+  const run = (b) =>
+    worldSearch(db, 'a'.repeat(64), { slot: 1, ...b }, async () => {
+      calls++
+      return Response.json({
+        results: [
+          {
+            url: 'https://example.org/',
+            title: 'Spirals',
+            content: 'research',
+          },
+        ],
+      })
+    })
+  const grant = {
+    op: 'grant',
+    world: true,
+    freeOnly: true,
+    token: 'tvly-' + 'x'.repeat(24),
+  }
+  await run(grant)
+  const read = { op: 'read', topic: 'golden spirals' }
+  await assert.rejects(run(read))
+  assert.equal(calls, 0)
+  assert.equal(
+    (
+      await run({
+        ...read,
+        gap: 'Which formula generates this curve?',
+        reason: 'No equation in the library',
+      })
+    ).cached,
+    false,
+  )
+  assert.equal(
+    (await run({ ...read, slot: 2, topic: 'spiral golden' })).cached,
+    true,
+  )
+  await run({ ...grant, revoke: true })
+  await run(grant)
+  assert.equal((await run({ op: 'state', slot: 2 })).monthUsed, 1)
+  assert.equal(
+    (await run({ ...read, slot: 2, topic: 'Fibonacci spiral' })).cached,
+    true,
+  )
+  db.get('webUse').total = 300
+  await assert.rejects(
+    run({
+      ...read,
+      topic: 'another topic',
+      gap: 'Where are the new sources?',
+      reason: 'Missing from the archive',
+    }),
+  )
+  assert.equal(calls, 1)
 })

@@ -1,5 +1,5 @@
 import { releaseSite } from './publishing.mjs'
-import { grant, access, webSearch } from './access.mjs'
+import { worldSearch } from './access.mjs'
 import { recoverDraft, readPDF, pdfSample } from './studio.mjs'
 import { render, browserGate, sample } from './browser.mjs'
 const browserPool = (env, b) =>
@@ -73,6 +73,15 @@ const pool = (env, b) =>
     })
     .then((r) => r.json())
 const stub = (ns, name) => ns.get(ns.idFromName(name))
+async function searchDesk(env, slot, op, fields = {}) {
+  const response = await stub(env.SAFE, 'glade-world-search-v1').fetch(
+    'https://internal/search',
+    { method: 'POST', body: JSON.stringify({ ...fields, slot, op }) },
+  )
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error)
+  return data
+}
 const archive = (env, path, init) =>
   stub(
     env.SAFE,
@@ -99,11 +108,21 @@ async function save(tx, w, row) {
 // Append-only second namespace. No public route to the replica. Older snapshots
 // cannot replace newer ones and decommissioning cannot erase any records.
 export class Vault {
-  constructor(ctx) {
+  constructor(ctx, env) {
+    this.env = env
     this.db = ctx.storage
   }
   async fetch(req) {
     const path = new URL(req.url).pathname
+    if (path === '/search') {
+      try {
+        return json(
+          await worldSearch(this.db, this.env.OWNER_HASH, await req.json()),
+        )
+      } catch (e) {
+        return json({ error: fault(e) }, 400)
+      }
+    }
     if (path === '/browser')
       return json(await browserGate(this.db, await req.json(), Date.now()))
     if (path === '/pool') {
@@ -309,10 +328,8 @@ export class Inhabitant {
     if (p === '/owner') {
       const b = await req.json()
       if (b.op === 'webGrant') {
-        if (w.lease) return reject(409)
         try {
-          await grant(db, w.id, this.env.OWNER_HASH, b)
-          return json(await access(db, w.id))
+          return json(await searchDesk(this.env, this.slot, 'grant', b))
         } catch {
           return reject(400)
         }
@@ -581,7 +598,7 @@ export class Inhabitant {
           stats: w.totals,
           recovered: w.recovered,
           failedQueries: w.failedQueries,
-          webAccess: await access(db, w.id),
+          webAccess: await searchDesk(this.env, this.slot, 'state'),
           study: await db.get('stats1'),
           mail: w.mail || [],
           libraries: w.libraries || [],
@@ -774,6 +791,9 @@ export class Inhabitant {
         const r = await other.fetch('https://internal/exchange')
         if (r.ok) peer = await r.json()
       } catch {}
+    const webAccess = await searchDesk(env, this.slot, 'state').catch(() => ({
+      enabled: false,
+    }))
     const job = await db.transaction(async (tx) => {
       const stored = await tx.get('life')
       if (!stored || stored.paused) return
@@ -826,7 +846,7 @@ export class Inhabitant {
         {
           ...w,
           peer,
-          webAccess: await access(tx, w.id),
+          webAccess,
           studies: await retrieve(tx, w),
         },
         now,
@@ -915,7 +935,7 @@ export class Inhabitant {
         {
           ...job.w,
           peer,
-          searchPublic: (q) => webSearch(db, job.w.id, env.OWNER_HASH, q),
+          searchPublic: (fields) => searchDesk(env, this.slot, 'read', fields),
           readDocument: (url, offset) => readPDF(url, env.AI, offset),
           renderPage: (engine, url) =>
             render(

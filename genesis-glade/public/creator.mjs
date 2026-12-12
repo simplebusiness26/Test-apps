@@ -418,29 +418,35 @@ export function creator({
       grant.append(
         node(
           'summary',
-          'General web search · ' + (s.webAccess.enabled ? 'Key saved' : 'Off'),
+          'World search · ' + (s.webAccess.enabled ? 'Key saved' : 'Off'),
         ),
         node(
           'p',
-          'Tavily basic search only. ' +
+          'One Tavily key covers both residents and successors. Saved sources come first. ' +
             s.webAccess.used +
             ' of ' +
             s.webAccess.cap +
             ' requests today for ' +
             w.name +
-            '. Queries go to Tavily. Use only a free account with billing off. Saving a key does not verify it.',
+            '. Shared this month · ' +
+            s.webAccess.monthUsed +
+            ' / 300. Use a free account with billing off. Saving does not test the key.',
         ),
       )
       if (s.webAccess.enabled)
         grant.append(
-          button('Disconnect ' + w.name, () =>
-            act('webGrant', { revoke: true }, 'Search key removed.'),
+          button('Disconnect world search', () =>
+            act(
+              'webGrant',
+              { revoke: true, world: true },
+              'Search key removed.',
+            ),
           ),
         )
       else
         grant.append(
           token,
-          button('Connect free search', () => {
+          button('Connect both residents', () => {
             if (!/^tvly-[A-Za-z0-9_-]{16,160}$/.test(token.value.trim())) {
               token.value = ''
               alert('Check the Tavily key.')
@@ -448,9 +454,7 @@ export function creator({
             }
             if (
               !confirm(
-                'I confirm this is a free account with paid usage disabled. Enable read-only searches for ' +
-                  w.name +
-                  '?',
+                'I confirm this is a free account with paid usage disabled. Enable read-only searches for both residents and their successors?',
               )
             )
               return
@@ -458,12 +462,13 @@ export function creator({
             token.value = ''
             act(
               'webGrant',
-              { token: value, freeOnly: true },
-              'Search key saved for ' + w.name + '.',
+              { token: value, freeOnly: true, world: true },
+              'World search key saved.',
             )
           }),
         )
-      tools.append(grant)
+      body.append(grant)
+      grant.open = true
     }
     for (const ref of s.libraries || [])
       tools.append(

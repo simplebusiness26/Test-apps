@@ -753,3 +753,5 @@ summary {
 .studyCard small{font-size:14px;color:#456055;line-height:1.4}
 .studyCard a{display:block;padding:5px 0}
 #activity{overflow-wrap:anywhere}
+.rehearsal #stage > :not(#view), .rehearsal > :not(#stage):not(#exitRehearsal){display:none!important}
+#exitRehearsal{position:fixed;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);border:1px solid #ffffff45;border-radius:2rem;background:#111b25dc;color:white;z-index:900;padding:.7rem 1rem;font:600 14px system-ui;white-space:nowrap}

@@ -1,7 +1,8 @@
 import { check } from './tools.mjs'
 import { safe } from './lab.mjs'
 const enc = new TextEncoder()
-const cap = 12
+const cap = 5
+const world = 'glade-world-v1'
 const date = () => new Date().toISOString().slice(0, 10)
 async function params(hash, id, iv) {
   check(/^[a-f0-9]{64}$/.test(hash), 'permissions')
@@ -15,7 +16,7 @@ async function params(hash, id, iv) {
   ])
   return [{ name: 'AES-GCM', iv, additionalData: enc.encode(id) }, key]
 }
-// Per-life grant. No credentials in events, snapshots, model input or responses.
+// World grant. No credentials in events, snapshots, model input or responses.
 export async function grant(db, id, hash, b) {
   if (b.revoke === true) {
     await db.delete('webGrant')
@@ -34,12 +35,98 @@ export async function grant(db, id, hash, b) {
   )
   await db.put('webGrant', { id, iv, sealed })
 }
-export async function access(db, id) {
-  const g = await db.get('webGrant'),
-    u = await db.get('webUse')
-  return { enabled: g?.id === id, used: u?.day === date() ? u.used : 0, cap }
+
+export async function access(db, id = world, slot = 1) {
+  const g = await db.get('webGrant')
+  const u = await db.get('webUse')
+  const today = date()
+  const used = u?.day === today ? u.slots[slot - 1] : 0
+  return {
+    enabled: g?.id === id,
+    used,
+    cap,
+    monthUsed: u?.month === today.slice(0, 7) ? u.total : 0,
+    monthCap: 300,
+    world: true,
+  }
 }
-export async function webSearch(db, id, hash, query, send = fetch) {
+export function signature(q) {
+  return [
+    ...new Set(
+      q
+        .toLowerCase()
+        .normalize('NFKC')
+        .replace(/[^\p{L}0-9]+/gu, ' ')
+        .trim()
+        .split(' ')
+        .filter(
+          (t) =>
+            !['the', 'and', 'of', 'a', 'for', 'in', 'on', 'about'].includes(t),
+        )
+        .map((t) => t.replace(/(spiral|sunflower|pattern|formula)s$/, '$1')),
+    ),
+  ]
+    .sort()
+    .join(' ')
+}
+export async function worldSearch(db, hash, b, send = fetch) {
+  const slot = b.slot
+  check([1, 2].includes(slot), 'permissions')
+  if (b.op === 'grant') {
+    check(b.world === true, 'permissions')
+    await grant(db, world, hash, b)
+    return access(db, world, slot)
+  }
+  if (b.op === 'state') return access(db, world, slot)
+  check(
+    b.op === 'read' && typeof b.topic === 'string' && b.topic.length <= 72,
+    'topic_only',
+  )
+  const sig = signature(b.topic)
+  check(sig, 'topic_only')
+  const name = 'source:' + sig
+  const saved = await db.get(name)
+  if (!saved) {
+    const alias = sig
+      .replace(/\bfibonacci\b/g, 'golden')
+      .replace(/\bphyllotaxy\b/g, 'phyllotaxis')
+    const similar = await db.get('alias:' + signature(alias))
+    if (similar && (!b.reason || !b.gap || Date.now() - similar.at < 86400000))
+      return { articles: similar.articles, cached: true, at: similar.at }
+  }
+  const reason = String(b.reason || '').trim()
+  if (
+    saved &&
+    (!reason || Date.now() - saved.at < 86400000 || saved.reason === reason)
+  )
+    return { articles: saved.articles, cached: true, at: saved.at }
+  if (
+    !b.gap ||
+    b.gap.trim().length < 15 ||
+    signature(b.gap) === sig ||
+    reason.length < 12 ||
+    signature(reason) === sig
+  ) {
+    if (saved) return { articles: saved.articles, cached: true, at: saved.at }
+    throw Error('missing_text')
+  }
+  const articles = await webSearch(db, world, hash, b.topic, send, slot)
+  const at = Date.now()
+  const record = { articles, at, reason }
+  const alias = signature(
+    sig
+      .replace(/\bfibonacci\b/g, 'golden')
+      .replace(/\bphyllotaxy\b/g, 'phyllotaxis'),
+  )
+  await db.transaction(async (tx) => {
+    await tx.put(name, record)
+    if (/\bspiral\b|\bphyllotaxis\b/.test(alias))
+      await tx.put('alias:' + alias, record)
+    await tx.put('edition:' + at + ':' + sig, record)
+  })
+  return { articles, cached: false, at }
+}
+export async function webSearch(db, id, hash, query, send = fetch, slot = 1) {
   check(
     typeof query === 'string' &&
       /^[\p{L}0-9 -]{2,72}$/u.test(query) &&
@@ -47,10 +134,23 @@ export async function webSearch(db, id, hash, query, send = fetch) {
     'topic_only',
   )
   const g = await db.transaction(async (tx) => {
-    const s = await access(tx, id)
-    check(s.enabled && s.used < cap, 'permissions')
+    const s = await access(tx, id, slot)
+    check(s.enabled && s.used < cap && s.monthUsed < s.monthCap, 'permissions')
     const item = await tx.get('webGrant')
-    await tx.put('webUse', { day: date(), used: s.used + 1 })
+    const today = date()
+    const u = await tx.get('webUse')
+    const slots = u?.day === today ? [...u.slots] : [0, 0]
+    slots[slot - 1]++
+    const lock = 'attempt:' + signature(query)
+    const last = await tx.get(lock)
+    check(!last || Date.now() - last > 3600000, 'permissions')
+    await tx.put(lock, Date.now())
+    await tx.put('webUse', {
+      day: today,
+      month: today.slice(0, 7),
+      total: s.monthUsed + 1,
+      slots,
+    })
     return item
   })
   const token = new TextDecoder().decode(

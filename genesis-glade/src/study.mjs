@@ -85,6 +85,30 @@ export async function investigate(d, raw, w, db, key, run) {
       d.articles = row.decision.articles
     }
   }
+  if (!d.articles && service === 'web') {
+    const matches = await retrieve(db, w, topic)
+    const terms = relatedTerms(topic)
+    for (const hit of matches) {
+      const prior = (await db.get(key(hit.id)))?.decision
+      if (!prior?.articles?.length) continue
+      const known = new Set(relatedTerms([hit.topic, ...hit.titles].join(' ')))
+      const common = terms.filter((t) => known.has(t))
+      if (!common.length) continue
+      d.related = [...new Set([...(d.related || []), hit.id])]
+      const inspected =
+        w.recent?.some((x) => x.id > hit.id && x.kind === 'recall') ||
+        w.reading?.includes(prior.articles[0].title)
+      if (
+        (common.length === terms.length || common.length >= 2) &&
+        (!inspected || !d.study.reason || !d.gap)
+      ) {
+        d.study.cached = true
+        d.study.previous = hit.id
+        d.articles = prior.articles.slice(0, 3)
+        break
+      }
+    }
+  }
   // Resolve composite queries from documents already in this notebook. Require
   // all significant words to be covered by prior titles; never invent a result.
   if (!d.articles && service === 'wiki' && !d.study.reason && db.get) {
