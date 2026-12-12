@@ -6,7 +6,7 @@ const browserPool = (env, b) =>
       body: JSON.stringify(b),
     })
     .then((r) => r.json())
-import { indexEvent, notebook, retrieve } from './study.mjs'
+import { researchCard, indexEvent, notebook, retrieve } from './study.mjs'
 import { ledger } from './ledger.mjs'
 import { browse, develop } from './lab.mjs'
 import { birth, migrate, publicView, propose, enact, schema } from './state.mjs'
@@ -259,7 +259,14 @@ export class Inhabitant {
           : null,
       )
     }
-    if (p === '/api/world') return display(w, now)
+    if (p === '/api/world') {
+      const view = publicView(w, now)
+      if (['research', 'search', 'visit'].includes(w.activity?.kind))
+        view.research = researchCard(
+          (await db.get(key(w.activity.id)))?.decision,
+        )
+      return json(view)
+    }
     if (p === '/api/history') {
       let before = Number(url.searchParams.get('before')) || w.seq + 1
       if (!Number.isSafeInteger(before) || before < 1) return reject(400)
@@ -275,9 +282,12 @@ export class Inhabitant {
       )
       return json({
         entries: rows
-          .map((r) => r.public)
-          .filter(Boolean)
-          .map(({ sources, ...entry }) => entry),
+          .filter((r) => r.public)
+          .map((r) => {
+            const { sources, ...entry } = r.public
+            const research = researchCard(r.decision)
+            return research ? { ...entry, research } : entry
+          }),
         before: rows.length === 25 ? rows.at(-1).id : null,
       })
     }
@@ -793,7 +803,7 @@ export class Inhabitant {
       if (w?.lease?.id !== job.w.calls) return
       w.lease = null
       delete w.repairNotice
-      delete w.comparison
+      if (decision || w.errors >= 1) delete w.comparison
       const b = w.budget
       b.used = Math.ceil((b.used - job.hold + cost.neurons) * 1000) / 1000
       if (cost.source === 'tokens') b.avg = b.avg * 0.72 + cost.neurons * 0.28

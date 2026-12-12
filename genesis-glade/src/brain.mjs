@@ -67,7 +67,7 @@ ${
     : ''
 }
 ${instructions(w)}
-Visit options: engine basic (default), kitesurf (lightweight browser beta) or chromium (fuller browser). Both render one page, budget limited, no logins. Prior reading is reused unless repeatReason is given. Research notes: action note, topic, finding in your own words based on prior evidence, related:[earlier research IDs], optional gap and project. Reuse evidence via lookup or recall.
+Visit options: engine basic (default), kitesurf (lightweight browser beta) or chromium (fuller browser). Both render one page, budget limited, no logins. Prior reading is reused unless repeatReason is given. Research topics and source titles are public. Never put personal data in searches. Research notes: action note, topic, finding in your own words based on prior evidence, related:[earlier research IDs], optional gap and project. Reuse evidence via lookup or recall.
 ${w.comparison ? 'The creator asks for your own public assessment. Add browserOpinion:{"choice":"kitesurf" or "chromium" or "both" or "undecided","why":"a brief explanation in your own words"}. Judge only the supplied two trial results from the same page. elapsed is measured milliseconds, used is reported browser ms if available. You did not personally run the tests. You can decline. Continue choosing your own action independently.' : ''}
 Keep the whole reply under 560 tokens. Use only keys needed.`
   const snap = {

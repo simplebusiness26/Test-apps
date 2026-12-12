@@ -307,6 +307,17 @@ function clock() {
     what = act.kind === 'run' ? 'Running to' : 'Walking to'
   else if (['walk', 'run'].includes(act?.kind)) what = 'At'
   const label = where(world.site)
+  if (
+    world.research &&
+    !world.issue &&
+    !world.paused &&
+    at >= act.start + act.travel
+  ) {
+    $('activity').textContent =
+      (world.research.reused ? 'Revisiting · ' : 'Researching · ') +
+      world.research.topic
+    return
+  }
   if (world.issue || world.paused)
     what = world.paused
       ? 'Clock paused'
@@ -392,7 +403,7 @@ function card(e, tab) {
   const a = node('article'),
     work = e.work
   a.append(node('time', when(e.at) + ' · #' + e.id))
-  if (tab === 'Life') {
+  if (tab === 'Life' || tab === 'Research') {
     if (e.message) a.append(node('p', e.message))
     a.append(
       node(
@@ -400,6 +411,48 @@ function card(e, tab) {
         (desc[e.kind] || e.kind) + (e.site ? ' · ' + where(e.site) : ''),
       ),
     )
+    if (e.research) {
+      const r = e.research
+      const block = node('div', null, 'studyCard')
+      block.append(node('strong', r.topic))
+      const line = [
+        r.reused
+          ? 'Reused saved research'
+          : e.kind === 'visit'
+            ? 'Read a page'
+            : 'Searched online',
+      ]
+      if (r.engine && !r.reused)
+        line.push(r.engine === 'kitesurf' ? 'Kitesurf' : 'Chromium')
+      if (Number.isInteger(r.newSources))
+        line.push(
+          r.newSources === 0
+            ? 'No new sources'
+            : r.newSources + ' new source' + (r.newSources === 1 ? '' : 's'),
+        )
+      block.append(node('small', line.join(' · ')))
+      for (const src of r.sources) {
+        const link = node(
+          src.url ? 'a' : 'p',
+          src.title + (src.url ? ' ↗' : ''),
+        )
+        if (src.url) {
+          link.href = src.url
+          link.target = '_blank'
+          link.rel = 'noopener noreferrer'
+        }
+        block.append(link)
+      }
+      if (r.reused && r.previous)
+        block.append(
+          button(
+            'Earlier search #' + r.previous,
+            () => archive('Life', r.previous),
+            'subtle',
+          ),
+        )
+      a.append(block)
+    }
     if (e.name) a.append(node('p', e.name + ' · ' + e.identity))
     if (e.reflection)
       a.append(node('strong', 'Reflection'), node('p', e.reflection))
@@ -437,7 +490,7 @@ function card(e, tab) {
           ),
         )
     if (e.module) a.append(node('p', e.module))
-    if (e.sources)
+    if (e.sources && !e.research)
       for (const src of e.sources) {
         const link = node('a', src.title + ' ↗')
         link.href = src.url
@@ -620,6 +673,15 @@ async function archive(tab, ref) {
   open(tab)
   const input = node('input')
   input.type = 'search'
+  if (tab === 'Life' && !ref)
+    body.append(
+      button('See research only', () => archive('Research'), 'subtle'),
+    )
+  if (tab === 'Research')
+    body.append(
+      node('p', 'Research topics and original sources', 'muted'),
+      button('Back to Life', () => archive('Life'), 'subtle'),
+    )
   if (tab === 'Life' && !ref && world) {
     const firsts = world.milestones || {}
     const labels = {
@@ -683,7 +745,10 @@ async function archive(tab, ref) {
       (e) =>
         (!ref || e.id === ref) &&
         (tab === 'Life' ||
-          (e.work && (tab === 'Diary') === (e.kind === 'diary'))) &&
+          (tab === 'Research' && e.research) ||
+          (tab !== 'Research' &&
+            e.work &&
+            (tab === 'Diary') === (e.kind === 'diary'))) &&
         (!q ||
           (JSON.stringify(e) + ' ' + when(e.at)).toLowerCase().includes(q)),
     )
@@ -705,7 +770,7 @@ async function archive(tab, ref) {
         const page = await history(next)
         for (const row of page.entries) {
           entries.push(row)
-          if (tab !== 'Life')
+          if (tab !== 'Life' && tab !== 'Research')
             for (const page of row.pages || [])
               entries.push({
                 id: row.id,
@@ -923,6 +988,7 @@ clock()
 update()
 setInterval(clock, 3000)
 setInterval(update, 26000)
-if (new URLSearchParams(location.search).has('opinions')) opinions()
+if (new URLSearchParams(location.search).has('research')) archive('Research')
+else if (new URLSearchParams(location.search).has('opinions')) opinions()
 else if (new URLSearchParams(location.search).has('requests')) requests()
 else if (location.pathname === '/creator') admin()

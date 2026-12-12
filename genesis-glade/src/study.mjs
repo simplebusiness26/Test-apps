@@ -242,3 +242,58 @@ export async function notebook(db, b, key) {
   }
   return { notes, before: rows.length === 12 ? rows.at(-1).id : null }
 }
+
+// Project only bibliographic metadata, never the notebook, interpretation,
+// draft, raw search response or private correspondence.
+export function researchCard(d) {
+  if (!d?.articles?.length) return
+  const text = (x) =>
+    typeof x === 'string' &&
+    !/https?:|www\.|@|[<>]|[a-z0-9_-]{32}|\b(password|token|secret|bearer|api key)\b/i.test(
+      x,
+    )
+      ? str(x, 130)
+      : ''
+  const sources = []
+  for (const a of d.articles) {
+    const title = text(a.title)
+    if (!title) continue
+    let url
+    try {
+      const u = new URL(a.url)
+      if (
+        u.protocol === 'https:' &&
+        !u.username &&
+        !u.password &&
+        !u.port &&
+        (/^(?:en\.wikipedia\.org|api\.worldbank\.org)$/.test(u.hostname) ||
+          safe(u.href))
+      ) {
+        if (u.hostname === 'en.wikipedia.org' && /^\?curid=\d+$/.test(u.search))
+          url = u.origin + '/?curid=' + u.searchParams.get('curid')
+        else if (
+          u.hostname === 'api.worldbank.org' &&
+          /^\/v2\/country\/[A-Z]{3}\/indicator\/[A-Z.0-9]+$/.test(u.pathname)
+        )
+          url = u.origin + u.pathname + '?format=json&per_page=60'
+        else url = safe(u.href)
+      }
+    } catch {}
+    sources.push({ title, ...(url ? { url } : {}) })
+  }
+  const topic =
+    text(d.study?.topic) ||
+    text(d.kind === 'research' ? d.content : d.topic) ||
+    sources[0]?.title
+  if (!topic) return
+  const previous = d.study?.previous
+  return {
+    topic,
+    sources,
+    reused: !!d.study?.cached,
+    previous: Number.isSafeInteger(previous) ? previous : undefined,
+    newSources: d.study?.newSources,
+    engine: d.articles[0]?.render?.engine,
+  }
+}
+import { safe } from './lab.mjs'

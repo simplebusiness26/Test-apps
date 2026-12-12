@@ -86,3 +86,33 @@ test('notes require genuine references, opinions only follow evidence, diary can
   )
   assert(!JSON.stringify(p).includes('sensitive memory'))
 })
+import { researchCard } from '../src/study.mjs'
+test('recover earlier topics with safe source links without disclosing notebook contents', () => {
+  const a = {
+    kind: 'research',
+    content: 'Golden angle',
+    articles: [
+      {
+        title: 'Golden spiral',
+        url: 'https://en.wikipedia.org/?curid=42',
+        excerpt: 'sensitive',
+      },
+    ],
+    memory: 'sensitive',
+    finding: 'sensitive',
+    gap: 'sensitive',
+  }
+  const b = researchCard(a)
+  assert.equal(b.topic, 'Golden angle')
+  assert.equal(b.sources[0].url, a.articles[0].url)
+  assert(!JSON.stringify(b).includes('sensitive'))
+  a.study = { topic: 'Golden angle', previous: 4, cached: true, newSources: 0 }
+  a.articles.push(
+    { title: 'Not a link', url: 'javascript:alert(1)' },
+    { title: 'Unknown host', url: 'https://untrusted.invalid?q=sensitive' },
+  )
+  const c = researchCard(a)
+  assert(c.reused && c.previous === 4 && c.newSources === 0)
+  assert.equal(c.sources.filter((x) => x.url).length, 1)
+  assert(!JSON.stringify(c).includes('sensitive'))
+})
