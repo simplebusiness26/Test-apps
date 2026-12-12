@@ -11,7 +11,7 @@ export function failure(e){
  const code=known[String(n)]??(/quota|neuron|allocation|daily limit/i.test(m)?'quota':/billing|paid plan/i.test(m)?'billing':/response.format|guided|grammar|structured output|json.object/i.test(m)?'response_format':/max.completion.tokens|max_tokens/i.test(m)?'token_parameter':/not found|no such model|unknown model/i.test(m)?'model_unavailable':/timeout|busy|rate limit|overloaded/i.test(m)?'transient':'provider_error');
  return {stage:'provider',code,...(n?{providerCode:String(n)}:{})};
 }
-const keys=['action','target','label','name','goal','memory','note'];
+const keys=['action','target','label','name','goal','memory','note','content'];
 export function parse(body,legacy=false){
  if(!body||typeof body!=='object')throw fault('decode','missing_envelope');
  const c=body.choices?.[0], msg=c?.message;
