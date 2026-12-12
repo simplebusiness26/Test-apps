@@ -75,13 +75,20 @@ export const sunflowers = Array.from({ length: 8 }, (_, i) => [
   (i % 2 ? 1 : -1) * (1.36 + 0.47 * Math.floor(i / 2)),
   -1.09 + Math.sin(i * 2) * 0.39,
 ])
+export const meadowPlants = [
+  [8.1, 0.81, 1.2, '#ffd866'],
+  [8.43, 0.75, 0.9, '#e28cb8'],
+  [8.36, 1.65, 1.35, '#fff4cc'],
+  [8.94, 1.73, 1, '#ffa463'],
+  [9.23, 1.02, 1.25, '#b390fa'],
+]
 export const equipment = {
   garden:
     'Yellow flowers with five petals, mixed low flowers, clay pots, paths and fruit trees',
   home: 'Sofa, cushions, terracotta rug, window and potted plant',
   bedroom: 'Bed, green striped quilt, pillow, lantern',
   studio: 'Easel, canvas, five paint pots and a wooden worktable',
-  lab: 'Monitor, keyboard and a numeric interpreter',
+  lab: 'Monitor, keyboard, QuickJS with test runner, plots and virtual project files',
   library: 'Shelves, books, writing table and public article search',
   music: 'Keyboard and a timber pavilion',
   lake: 'Nine planks form a jetty. Lily pads, reeds, glints and stones surround the water',
@@ -93,6 +100,19 @@ export function sense(w, now) {
   return {
     at,
     local: equipment[w.site] || w.objects.find((x) => x.site === w.site)?.kind,
+    ...(w.site === 'meadow'
+      ? {
+          flowers: meadowPlants.map(([x, z, s, color]) => ({
+            x,
+            z,
+            petals: 5,
+            stemHeight: +(s * 0.34).toFixed(3),
+            color,
+          })),
+          measurement:
+            'Scene geometry in world units. These positions repeat on every observation unless the world changes.',
+        }
+      : {}),
     daylight:
       Math.round(
         Math.max(0, Math.sin(((((now / 3600000) % 24) - 6) * Math.PI) / 12)) *

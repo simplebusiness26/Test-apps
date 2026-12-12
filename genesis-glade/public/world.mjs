@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { sunflowers, weather } from '../src/places.mjs'
+import { meadowPlants, sunflowers, weather } from '../src/places.mjs'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 const pi = Math.PI,
   tau = pi * 2
@@ -56,6 +56,14 @@ function shade() {
     transparent: true,
     depthWrite: false,
   })
+}
+export function poseModel(model, tracks, time) {
+  for (const [part, axis, period, degrees] of tracks || []) {
+    const phase = (time % period) / period,
+      angle = Math.abs(degrees) === 360 ? phase : Math.sin(phase * Math.PI * 2)
+    model.children[0].children[part].rotation[axis] =
+      (angle * degrees * Math.PI) / 180
+  }
 }
 export function sculpture(parts) {
   const group = new T.Group()
@@ -704,6 +712,7 @@ export function makeWorld(scene) {
   for (let i = 0; i < 9; i++)
     soft(i % 2 ? oak : maple, 4, 0.151, 3.28 + i * 0.212, 1.592, 0.128, 0.191)
   for (let x of [3.23, 4.77]) pole(wood, x, 0.175, 4.864, 0.093, 0.645, 0.093)
+  for (const [x, z, s, c] of meadowPlants) flower(x, z, s, c)
   bench(7.5, 1.718)
   lampPost(6.176, 1.454)
   toy(
@@ -745,11 +754,13 @@ export function makeWorld(scene) {
     )
   flush()
   // Instanced geometry keeps the garden at a small constant number of draw calls.
-  const additions = new T.Group()
+  const moving = [],
+    additions = new T.Group()
   world.add(additions)
   function sync(state) {
     for (const o of additions.children) if (o.isInstancedMesh) o.dispose()
     additions.clear()
+    moving.length = 0
     for (let n = 0; n < state.land; n++)
       for (let s of [-1, 1])
         box(
@@ -798,6 +809,7 @@ export function makeWorld(scene) {
         const m = sculpture(o.parts)
         m.position.set(x, 1.18, z - 0.5)
         additions.add(m)
+        if (o.motion) moving.push([m, o.motion])
         pole(wood, x, 0.203, z - 0.5, 0.74, 0.42, 0.74)
       }
     }
@@ -868,6 +880,7 @@ export function makeWorld(scene) {
   world.add(painting)
   function tick(t, at, x, y, z) {
     for (let f of animated) f(t)
+    for (const [m, motion] of moving) poseModel(m, motion, t)
     shadeRig.position.set(x, y + 0.017, z)
     const h = (at / 3600000) % 24,
       day = T.MathUtils.smoothstep(Math.sin(((h - 6) * pi) / 12), -0.3, 0.66),

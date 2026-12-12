@@ -1,3 +1,4 @@
+import { recoverDraft, readPDF, pdfSample } from './studio.mjs'
 import { render, browserGate, sample } from './browser.mjs'
 const browserPool = (env, b) =>
   stub(env.SAFE, 'glade-browser-v1')
@@ -417,6 +418,64 @@ export class Inhabitant {
         }
         return json({ test, source })
       }
+      if (b.op === 'pdfCheck') {
+        try {
+          const [a] = await readPDF(pdfSample, this.env.AI)
+          return json({
+            url: a.url,
+            length: a.document.length,
+            sample: a.excerpt.slice(0, 60),
+          })
+        } catch (e) {
+          return json({ error: fault(e) })
+        }
+      }
+      if (b.op === 'recoverCode') {
+        try {
+          check(!w.lease && Number.isSafeInteger(b.ref) && b.ref > 0, 'invalid')
+          const prev = await db.get(key(b.ref))
+          check(
+            prev?.life === w.id &&
+              typeof b.digest === 'string' &&
+              (await hex(prev.decision?.rejectedDrafts?.piece?.content)) ===
+                b.digest,
+            'invalid',
+          )
+          const work = await recoverDraft(prev)
+          const item = await db.transaction(async (tx) => {
+            const current = await tx.get('life')
+            check(
+              !current.lease &&
+                current.seq === w.seq &&
+                !(await tx.get('recovered:' + b.ref)) &&
+                !current.recovered?.some((x) => x.ref === b.ref),
+              'busy',
+            )
+            const id = current.seq + 1
+            current.recovered = [
+              ...(current.recovered || []),
+              { ref: b.ref, id, title: work.title },
+            ]
+            current.builds = [
+              ...(current.builds || []).slice(-5),
+              { id, title: work.title },
+            ]
+            const entry = {
+              type: 'recovered_work',
+              recovered: work,
+              at: now,
+              public: { id, at: now, kind: 'develop', work },
+            }
+            await tx.put('recovered:' + b.ref, id)
+            await this.commit(tx, current, entry)
+            return { id, ref: b.ref, result: work.content.result }
+          })
+          await this.sync()
+          return json(item)
+        } catch {
+          return reject(409)
+        }
+      }
       if (b.op === 'works') {
         const before = Math.min(w.seq + 1, Number(b.before) || w.seq + 1)
         check(Number.isSafeInteger(before) && before >= 1, 'range')
@@ -430,8 +489,8 @@ export class Inhabitant {
             })
           ).values(),
         )
-        const creations = rows.flatMap(({ id, at, decision: d }) =>
-          [d, ...(d?.pages || [])]
+        const creations = rows.flatMap(({ id, at, decision: d, recovered }) =>
+          [d, recovered, ...(d?.pages || [])]
             .filter(
               (x) =>
                 x &&
@@ -445,12 +504,35 @@ export class Inhabitant {
                   'model',
                 ].includes(x.kind),
             )
-            .map(({ kind, content, title, share, done, project }) => ({
-              id,
-              at,
-              kind,
-              work: { title, content, done, project, share },
-            })),
+            .map(
+              ({
+                kind,
+                content,
+                title,
+                share,
+                done,
+                project,
+                motion,
+                voice,
+                recoveredFrom,
+                authoredAt,
+              }) => ({
+                id,
+                at,
+                kind,
+                work: {
+                  title,
+                  content,
+                  done,
+                  project,
+                  share,
+                  motion,
+                  voice,
+                  recoveredFrom,
+                  authoredAt,
+                },
+              }),
+            ),
         )
         return json({
           creations,
@@ -464,6 +546,8 @@ export class Inhabitant {
           slot: this.slot,
           plan: w.intent,
           stats: w.totals,
+          recovered: w.recovered,
+          failedQueries: w.failedQueries,
           study: await db.get('stats1'),
           mail: w.mail || [],
           libraries: w.libraries || [],
@@ -756,7 +840,8 @@ export class Inhabitant {
       decision,
       issue,
       stage = 'inference',
-      attempted = null
+      attempted = null,
+      queryInfo
     try {
       const body = await env.AI.run(model, {
         messages: job.messages,
@@ -769,11 +854,22 @@ export class Inhabitant {
       const decoded = decode(body)
       stage = 'tool'
       if (actions.includes(decoded.action)) attempted = decoded.action
+      if (['research', 'search', 'visit'].includes(attempted)) {
+        const query = decoded.topic || decoded.url || decoded.content
+        queryInfo = {
+          service:
+            attempted === 'research'
+              ? 'wiki'
+              : String(decoded.service || attempted).slice(0, 22),
+          topic: typeof query === 'string' ? query.slice(0, 90) : 'link',
+        }
+      }
       decision = await perform(
         decoded,
         {
           ...job.w,
           peer,
+          readDocument: (url, offset) => readPDF(url, env.AI, offset),
           renderPage: (engine, url) =>
             render(
               env.BROWSER,
@@ -841,6 +937,11 @@ export class Inhabitant {
         audit.error = err
         audit.stage = stage
         if (attempted) audit.attempted = attempted
+        if (queryInfo)
+          w.failedQueries = [
+            ...(w.failedQueries || []).slice(-3),
+            { ...queryInfo, error: err, id: audit.id },
+          ]
         w.due =
           err === 'quota' || b.used + job.hold > b.cap
             ? reset(at)
@@ -860,6 +961,7 @@ export class Inhabitant {
         type: published ? 'decision' : 'failure',
         at,
         decision: published ? decision : null,
+        failedQuery: !published ? queryInfo : undefined,
         audit,
         public: published ?? null,
       })

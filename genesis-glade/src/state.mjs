@@ -201,6 +201,7 @@ export function enact(w, d, now) {
       w.objects.find((o) => o.kind === 'model' && o.project === d.project)
     if (prev) {
       prev.parts = d.content
+      prev.motion = d.motion
       prev.work = id
     } else {
       install(w, 'lantern', id)
@@ -208,6 +209,7 @@ export function enact(w, d, now) {
         kind: 'model',
         work: id,
         parts: d.content,
+        motion: d.motion,
         project: d.project,
       })
     }
@@ -263,6 +265,8 @@ export function enact(w, d, now) {
       done: d.done,
       tool: d.tool,
       analysis: d.analysis,
+      motion: d.motion,
+      voice: d.voice,
     }
   // Derived from validated actions within the same checkpoint. No additional
   // AI call, polling job, content generation or retrospective guesses.

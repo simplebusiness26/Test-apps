@@ -379,14 +379,14 @@ function about() {
   )
 }
 $('brand').onclick = $('clock').onclick = about
-function play(notes) {
+function play(notes, voice = 'triangle') {
   audio?.close()
   audio = new AudioContext()
   let t = audio.currentTime + 0.1
   for (const [n, b] of notes) {
     const o = audio.createOscillator(),
       g = audio.createGain()
-    o.type = 'triangle'
+    o.type = voice
     o.frequency.value = 440 * 2 ** ((n - 69) / 12)
     const duration = b * 0.43
     g.gain.setValueAtTime(0.0001, t)
@@ -511,6 +511,49 @@ function card(e, tab) {
   if (!work) return a
   const x = work.content
   a.append(node('h3', work.title))
+  if (work.recoveredFrom)
+    a.append(
+      node(
+        'p',
+        'Written at #' +
+          work.recoveredFrom +
+          ' · ' +
+          when(work.authoredAt) +
+          '. The original JavaScript was recovered and run unchanged after a tool error.',
+        'muted',
+      ),
+    )
+  if (
+    ['write', 'invention', 'diary'].includes(e.kind) &&
+    typeof x === 'string' &&
+    'speechSynthesis' in window
+  ) {
+    const speak = button('Read aloud', () => {
+      const api = window.speechSynthesis
+      if (speak.textContent === 'Stop reading') {
+        api.cancel()
+        speak.textContent = 'Read aloud'
+        return
+      }
+      const v = api
+        .getVoices()
+        .find((v) => v.localService && /^en[-_]/i.test(v.lang))
+      if (!v) {
+        speak.textContent = 'No local English voice available'
+        return
+      }
+      const line = new SpeechSynthesisUtterance(x)
+      line.voice = v
+      line.lang = v.lang
+      line.onend = () => (speak.textContent = 'Read aloud')
+      line.onerror = () => (speak.textContent = 'Read aloud')
+      api.cancel()
+      api.speak(line)
+      speak.textContent = 'Stop reading'
+    })
+    a.append(speak)
+    cleaners.push(() => speechSynthesis.cancel())
+  }
   if (work.event)
     a.append(
       node(
@@ -546,14 +589,14 @@ function card(e, tab) {
       c,
       button('View in 3D', (ev) => {
         c.hidden = false
-        cleaners.push(galleryModel(c, x))
+        cleaners.push(galleryModel(c, x, work.motion))
         ev.target.remove()
       }),
     )
     c.width = c.height = 1
   } else if (e.kind === 'music') {
     a.append(
-      button('Play ' + x.length + ' notes', () => play(x)),
+      button('Play ' + x.length + ' notes', () => play(x, work.voice)),
       button(
         'Stop',
         () => {
@@ -569,11 +612,14 @@ function card(e, tab) {
       node(
         'p',
         r.status === 'ran'
-          ? 'Executed · ' + r.checks + ' assertions passed'
+          ? r.checks
+            ? 'Executed · ' + r.checks + ' assertions passed'
+            : 'Executed in QuickJS'
           : 'Error · ' + r.error,
       ),
     )
-    if (r.logs?.length) a.append(node('pre', r.logs.join('\n')))
+    if (r.logs?.length)
+      a.append(node('small', 'Program output'), node('pre', r.logs.join('\n')))
     const div = node('section', null, 'preview')
     const show = (i) => {
       const p = r.pages[i]
@@ -988,7 +1034,9 @@ clock()
 update()
 setInterval(clock, 3000)
 setInterval(update, 26000)
-if (new URLSearchParams(location.search).has('research')) archive('Research')
+if (new URLSearchParams(location.search).has('creations')) archive('Creations')
+else if (new URLSearchParams(location.search).has('research'))
+  archive('Research')
 else if (new URLSearchParams(location.search).has('opinions')) opinions()
 else if (new URLSearchParams(location.search).has('requests')) requests()
 else if (location.pathname === '/creator') admin()

@@ -25,9 +25,14 @@ export async function investigate(d, raw, w, db, key, run) {
     d.kind === 'research'
       ? 'wiki'
       : d.kind === 'visit'
-        ? ['chromium', 'kitesurf'].includes(raw.engine)
-          ? 'visit-' + raw.engine
-          : 'visit'
+        ? raw.engine === 'pdf' ||
+          /\.pdf$|^https:\/\/arxiv\.org\/pdf\//i.test(
+            raw.url || w.tabs?.[raw.link - 1]?.url || '',
+          )
+          ? 'visit-pdf-' + (Number.isSafeInteger(raw.offset) ? raw.offset : 0)
+          : ['chromium', 'kitesurf'].includes(raw.engine)
+            ? 'visit-' + raw.engine
+            : 'visit'
         : [
               'data',
               'papers',
@@ -148,6 +153,7 @@ export async function indexEvent(tx, { id, at, decision: d }) {
     questions: d.intent?.questions,
     cached: d.study?.cached,
     reason: d.study?.reason,
+    document: d.articles?.[0]?.document,
     excerpt: d.articles?.[0]?.excerpt?.slice(0, 180),
   }
   await tx.put('note1:' + pad(id), entry)
@@ -209,6 +215,7 @@ export async function retrieve(tx, w, search) {
       related: a.related.slice(-3),
       titles: a.sources.map((x) => x.title.slice(0, 55)),
       evidence: a.excerpt,
+      document: a.document,
       finding: a.finding?.slice(0, 200),
       gap: a.gap || a.questions?.[0],
       project: a.project,

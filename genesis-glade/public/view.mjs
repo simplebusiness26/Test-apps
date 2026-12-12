@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { makeWorld, sculpture } from './world.mjs'
+import { makeWorld, sculpture, poseModel } from './world.mjs'
 import { inhabitant } from './rig.mjs'
 import { position, places } from '../src/places.mjs'
 export function paint(canvas, art) {
@@ -27,7 +27,7 @@ export function paint(canvas, art) {
   }
   g.restore()
 }
-export function galleryModel(canvas, parts) {
+export function galleryModel(canvas, parts, motion) {
   const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true }),
     s = new T.Scene(),
     cam = new T.PerspectiveCamera(41, 1, 0.1, 18)
@@ -51,7 +51,18 @@ export function galleryModel(canvas, parts) {
     }
   }
   draw()
+  let frame
+  if (motion?.length) {
+    const animate = (t) => {
+      if (!canvas.isConnected) return
+      poseModel(m, motion, t / 1000)
+      draw()
+      frame = requestAnimationFrame(animate)
+    }
+    frame = requestAnimationFrame(animate)
+  }
   return () => {
+    cancelAnimationFrame(frame)
     r.dispose()
     r.forceContextLoss()
   }

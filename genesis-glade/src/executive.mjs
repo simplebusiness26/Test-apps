@@ -66,7 +66,15 @@ export function feedback(w, peer) {
     run++
   }
   const unique = new Set(recent.map((a) => a.kind + '@' + a.site)).size
+  const observing = recent.filter((e) =>
+    ['observe', 'walk', 'run'].includes(e.kind),
+  ).length
+  const studying = recent.filter((e) =>
+    ['research', 'search', 'visit', 'lookup'].includes(e.kind),
+  ).length
   const review =
+    observing >= 5 ||
+    studying >= 5 ||
     w.studies?.some(
       (n) =>
         n.id >= w.seq - 2 &&
@@ -80,6 +88,9 @@ export function feedback(w, peer) {
   return {
     appraisal: appraisal(w, peer),
     repeated: run,
+    observingOrMoving: observing,
+    researching: studying,
+    latestPracticalWork: w.firsts?.creation || w.recovered?.at(-1) || null,
     distinctExperiences: unique,
     window: recent.length,
     openQuestions: w.intent?.questions,
@@ -87,7 +98,7 @@ export function feedback(w, peer) {
     achievements: w.totals,
     unanswered: peer?.messages?.filter((m) => m.id > (w.answered || 0)).length,
     reassess: review
-      ? 'Assess what the repetition or setback means for your goal. Give a fresh reflection. Keep going, change approach, ask for help or rest as you see fit.'
+      ? 'Check your current step against actual evidence. What changed since your last attempt? A walk does not produce new measurements on its own. A failed or cached search is not a new source. If you want to make something you can start with a small version now and revise later. Reconsider the method, continue deliberately, ask for help or rest freely.'
       : undefined,
   }
 }
@@ -169,20 +180,26 @@ export async function extraTool(d, raw, w, db, send, key) {
   }
   if (['visit', 'search'].includes(d.kind))
     await investigate(d, raw, w, db, key, () =>
-      d.kind === 'visit' && ['kitesurf', 'chromium'].includes(raw.engine)
-        ? w.renderPage(raw.engine, raw.url || w.tabs?.[raw.link - 1]?.url)
-        : browse(
-            {
-              ...raw,
-              url:
-                raw.url ||
-                (Number.isSafeInteger(raw.link)
-                  ? w.tabs?.[raw.link - 1]?.url
-                  : undefined),
-              action: d.kind,
-            },
-            send,
-          ),
+      d.kind === 'visit' &&
+      (raw.engine === 'pdf' ||
+        /\.pdf$|^https:\/\/arxiv\.org\/pdf\//i.test(
+          raw.url || w.tabs?.[raw.link - 1]?.url || '',
+        ))
+        ? w.readDocument(raw.url || w.tabs?.[raw.link - 1]?.url, raw.offset)
+        : d.kind === 'visit' && ['kitesurf', 'chromium'].includes(raw.engine)
+          ? w.renderPage(raw.engine, raw.url || w.tabs?.[raw.link - 1]?.url)
+          : browse(
+              {
+                ...raw,
+                url:
+                  raw.url ||
+                  (Number.isSafeInteger(raw.link)
+                    ? w.tabs?.[raw.link - 1]?.url
+                    : undefined),
+                action: d.kind,
+              },
+              send,
+            ),
     )
   if (d.kind === 'develop') {
     let base
@@ -199,8 +216,12 @@ export async function extraTool(d, raw, w, db, send, key) {
         d.parent = { id, life: w.peer.id }
       } else {
         const row = await db.get(key(id))
-        check(row?.decision?.kind === 'develop', 'unknown_ref')
-        base = row.decision.content.files
+        const previous =
+          row?.recovered ||
+          row?.decision?.pages?.find((p) => p.kind === 'develop') ||
+          row?.decision
+        check(previous?.kind === 'develop', 'unknown_ref')
+        base = previous.content.files
         d.parent = { id, life: w.id }
       }
       check(plain(base), 'unknown_ref')
@@ -297,9 +318,15 @@ export function learn(w, d, p) {
         links: a.links?.slice(0, 4),
         title: a.title,
         readable: a.readable,
+        document: a.document,
         excerpt: a.excerpt.slice(0, d.kind === 'visit' ? 700 : 130),
       })),
     ).slice(0, 1750)
+    if (d.articles[0]?.document)
+      w.reading =
+        JSON.stringify(d.articles[0].document) +
+        ' ' +
+        d.articles[0].excerpt.slice(0, 900)
     if (d.study) w.reading = JSON.stringify(d.study) + ' ' + w.reading
   }
   if (d.kind === 'develop') {

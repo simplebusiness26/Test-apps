@@ -149,6 +149,33 @@ export function creator({
           w.schema,
       ),
     )
+    if (s.failedQueries?.length) {
+      const failures = node('details')
+      failures.append(node('summary', 'Recent research problems'))
+      for (const f of s.failedQueries)
+        failures.append(
+          node(
+            'p',
+            '#' +
+              f.id +
+              ' · ' +
+              f.service +
+              ' · ' +
+              f.topic +
+              ' · ' +
+              f.error.replaceAll('_', ' '),
+          ),
+        )
+      info.append(failures)
+    }
+    if (s.recovered?.length)
+      info.append(
+        node(
+          'p',
+          s.recovered.length +
+            ' recovered programs · included in saved creations',
+        ),
+      )
     const checks = {
       diary: 'Diary page',
       creation: 'Creation',
@@ -564,6 +591,14 @@ export function creator({
             n.finding &&
               (n.interpretation ? 'Finding · ' : 'Reflection or finding · ') +
                 n.finding,
+            n.document &&
+              'PDF · characters ' +
+                n.document.offset +
+                ' to ' +
+                (n.document.next ||
+                  Math.min(n.document.length, n.document.offset + 8000)) +
+                ' of ' +
+                n.document.length,
             n.gap && 'Open question · ' + n.gap,
             ...(n.questions || []),
             n.project && 'Project · ' + n.project,
