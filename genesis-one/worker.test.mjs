@@ -10,6 +10,8 @@ test('Native and chat-completions forms, strict schema and reasoning exclusion',
  assert.throws(()=>parse({choices:[{finish_reason:'length',message:{reasoning_content:'{}'}}]}),e=>e.code==='missing_decision_content'&&e.details.finish==='length');
  assert.throws(()=>parse({response:{...pick, tool:'shell'}}),e=>e.code==='non_world_operation');
  assert.deepEqual(parse({response:{action:' MOVE ',target:'GROVE',label:null,detail:'display-only'}}),{action:'move',target:'grove'});
+ assert.equal(failure(Error('5028: model retired')).code,'model_deprecated');
+ assert.equal(failure(Error('3036: account is limited')).code,'quota');
  assert.equal(failure(Error('3059: response_format unsupported')).providerCode,'3059');
  assert.throws(()=>validate(create(Date.now()),{action:'collect_water'}),/Unavailable/);
 });

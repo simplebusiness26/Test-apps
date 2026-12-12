@@ -1,5 +1,5 @@
 export const GEMMA='@cf/google/gemma-4-26b-a4b-it';
-export const BACKUP='@cf/qwen/qwen3-30b-a3b-fp8';
+export const BACKUP='@cf/openai/gpt-oss-20b';
 export const MAX_BYTES=3400, MAX_OUTPUT=448;
 const shape=(value)=>value===null?'null':Array.isArray(value)?'array':typeof value;
 const fault=(stage,code,details={})=>Object.assign(new Error(code),{stage,code,details});
@@ -7,7 +7,8 @@ export function failure(e){
  if(e?.stage)return {stage:e.stage,code:e.code,...e.details};
  const m=String(e?.message??'');
  const n=[e?.code,m.match(/(?:^|[^0-9])(\d{4})(?=[:\s]|$)/)?.[1]].find(x=>/^\d{4}$/.test(String(x)));
- const code=/quota|neuron|allocation|daily limit/i.test(m)?'quota':/billing|paid plan/i.test(m)?'billing':/response.format|guided|grammar|structured output|json.object/i.test(m)?'response_format':/max.completion.tokens|max_tokens/i.test(m)?'token_parameter':/not found|no such model|unknown model/i.test(m)?'model_unavailable':/timeout|busy|rate limit|overloaded/i.test(m)?'transient':'provider_error';
+ const known={'5028':'model_deprecated','3036':'quota','5035':'billing','3040':'transient','3007':'transient','5007':'model_unavailable'};
+ const code=known[String(n)]??(/quota|neuron|allocation|daily limit/i.test(m)?'quota':/billing|paid plan/i.test(m)?'billing':/response.format|guided|grammar|structured output|json.object/i.test(m)?'response_format':/max.completion.tokens|max_tokens/i.test(m)?'token_parameter':/not found|no such model|unknown model/i.test(m)?'model_unavailable':/timeout|busy|rate limit|overloaded/i.test(m)?'transient':'provider_error');
  return {stage:'provider',code,...(n?{providerCode:String(n)}:{})};
 }
 const keys=['action','target','label','name','goal','memory','note'];
@@ -43,7 +44,7 @@ export async function fingerprint(value){
 export async function infer(ai,job){
  if(new TextEncoder().encode(JSON.stringify(job.messages)).length>MAX_BYTES)throw fault('request','context_limit');
  const args=job.legacy?{messages:job.messages,max_completion_tokens:384,temperature:0.7,response_format:{type:'json_object'}}:
- {messages:job.messages,max_tokens:MAX_OUTPUT,temperature:0.65,chat_template_kwargs:{enable_thinking:false}};
+ job.model===BACKUP?{messages:job.messages,max_tokens:MAX_OUTPUT,temperature:0.65,reasoning_effort:'low'}:{messages:job.messages,max_tokens:MAX_OUTPUT,temperature:0.65,chat_template_kwargs:{enable_thinking:false}};
  const body=await ai.run(job.model,args);
  const u=body.usage??{};
  const usage={};

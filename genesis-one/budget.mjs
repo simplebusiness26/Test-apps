@@ -6,7 +6,7 @@ export const ONE_NEURONS=FREE_NEURONS-OTHER_APPS_RESERVE-LAG_MARGIN;
 export const MIN=60000;
 export const dayOf=t=>new Date(t).toISOString().slice(0,10);
 export const midnight=t=>Date.parse(dayOf(t)+'T00:00:00Z')+86400000;
-const rates={ [GEMMA]:[9091,27273], [BACKUP]:[4625,30475] };
+const rates={ [GEMMA]:[9091,27273], [BACKUP]:[18182,27273] };
 const round=x=>Math.ceil(x*1000)/1000;
 const price=(model,input,output)=>round((input*rates[model][0]+output*rates[model][1])/1000000);
 export const ceiling=(model,bytes,output=MAX_OUTPUT)=>price(model,Math.min(bytes,MAX_BYTES)+256,output);
