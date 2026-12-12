@@ -16,13 +16,18 @@ const words = (s) => [
 const pad = (n) => String(n).padStart(10, '0')
 const link = (s) => String(s).split('#')[0].replace(/\/$/, '').slice(0, 380)
 const query = (service, topic) =>
-  'q1:' + service + ':' + (service === 'visit' ? link(topic) : norm(topic))
+  'q1:' +
+  service +
+  ':' +
+  (service.startsWith('visit') ? link(topic) : norm(topic))
 export async function investigate(d, raw, w, db, key, run) {
   const service =
     d.kind === 'research'
       ? 'wiki'
       : d.kind === 'visit'
-        ? 'visit'
+        ? ['chromium', 'kitesurf'].includes(raw.engine)
+          ? 'visit-' + raw.engine
+          : 'visit'
         : [
               'data',
               'papers',
@@ -39,14 +44,15 @@ export async function investigate(d, raw, w, db, key, run) {
   const topic = str(
     d.kind === 'research'
       ? d.content
-      : d.kind === 'visit'
+      : service.startsWith('visit')
         ? raw.url || w.tabs?.[raw.link - 1]?.url
         : raw.topic,
     240,
   )
   check(topic, 'topic_only')
   d.study = { service, topic, reason: str(raw.repeatReason, 140) }
-  const direct = service === 'visit' && (await db.get?.('src1:' + link(topic)))
+  const direct =
+    service.startsWith('visit') && (await db.get?.('src1:' + link(topic)))
   const prev = await db.get?.(query(service, topic))
   if (direct) d.study.seenAt = direct
   if (prev) {
@@ -137,6 +143,7 @@ export async function indexEvent(tx, { id, at, decision: d }) {
     related: [...related],
     project: d.project,
     finding: d.finding || d.insight,
+    interpretation: !!d.finding,
     gap: d.gap,
     questions: d.intent?.questions,
     cached: d.study?.cached,
@@ -202,7 +209,7 @@ export async function retrieve(tx, w, search) {
       related: a.related.slice(-3),
       titles: a.sources.map((x) => x.title.slice(0, 55)),
       evidence: a.excerpt,
-      finding: a.finding?.slice(0, 160),
+      finding: a.finding?.slice(0, 200),
       gap: a.gap || a.questions?.[0],
       project: a.project,
     })

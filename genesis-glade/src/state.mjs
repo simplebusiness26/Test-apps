@@ -95,6 +95,7 @@ export function publicView(w, at) {
         reason: r.publicAsk.reason,
       })),
     slot: w.slot || 1,
+    browserOpinion: w.browserOpinion,
     latestArt: w.latestArt,
     milestones: w.sharedFirsts,
     id,
@@ -124,6 +125,24 @@ export function enact(w, d, now) {
   const id = w.seq + 1,
     from = w.site,
     kind = d.kind
+  const publishable = (text) =>
+    typeof text === 'string' &&
+    ![w.memory, d.memory, ...(w.mail || []).map((m) => m.text)].some(
+      (x) => x?.length >= 6 && text.includes(x),
+    ) &&
+    !/https?:\/\/\S+[:@]\S+|[\w.+-]+@[\w.-]+\.\w+|bearer\s+|(?:password|secret|api[_ -]?key|token)\s*[:=]|[a-zA-Z0-9_-]{40,}|(?:\d[ -]?){10,}/i.test(
+      text,
+    )
+  for (const page of [d, ...(d.pages || [])])
+    if (page.kind === 'diary') {
+      check(
+        publishable(page.title) &&
+          publishable(page.content) &&
+          (!page.project || publishable(page.project)),
+        'text',
+      )
+      page.share = true
+    }
   const shared = d.share && (kind === 'diary' || works.includes(kind))
   const p = {
     id,
@@ -135,6 +154,9 @@ export function enact(w, d, now) {
   if (!w.name || w.name !== d.name || w.identity !== d.identity)
     Object.assign(p, { name: d.name, identity: d.identity })
   if (w.goal !== d.goal) p.goal = d.goal
+  if (d.browserOpinion && publishable(d.browserOpinion.why))
+    w.browserOpinion = p.browserOpinion = { ...d.browserOpinion, id, at: now }
+  if (d.insight && publishable(d.insight)) p.reflection = d.insight
   delete w.newEquipment
   if (d.pages?.length) {
     const sharedPages = d.pages.filter((x) => x.share)

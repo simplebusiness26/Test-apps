@@ -299,6 +299,7 @@ export const actions = [
   'message',
   'letter',
   'lookup',
+  'note',
   'walk',
   'run',
   'sit',
@@ -401,7 +402,7 @@ export function validate(d, w) {
     project,
     refs,
     done: d.done === true,
-    share: d.share === true,
+    share: kind === 'diary' || d.share === true,
     preference: str(d.preference, 128),
     relationship: str(d.relationship, 128),
     minutes: Number.isFinite(d.minutes)

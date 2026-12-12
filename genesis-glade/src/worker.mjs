@@ -1,3 +1,11 @@
+import { render, browserGate, sample } from './browser.mjs'
+const browserPool = (env, b) =>
+  stub(env.SAFE, 'glade-browser-v1')
+    .fetch('https://internal/browser', {
+      method: 'POST',
+      body: JSON.stringify(b),
+    })
+    .then((r) => r.json())
 import { indexEvent, notebook, retrieve } from './study.mjs'
 import { ledger } from './ledger.mjs'
 import { browse, develop } from './lab.mjs'
@@ -93,6 +101,8 @@ export class Vault {
   }
   async fetch(req) {
     const path = new URL(req.url).pathname
+    if (path === '/browser')
+      return json(await browserGate(this.db, await req.json(), Date.now()))
     if (path === '/pool') {
       const b = await req.json()
       return this.db.transaction(async (tx) => {
@@ -273,6 +283,28 @@ export class Inhabitant {
     }
     if (p === '/owner') {
       const b = await req.json()
+      if (b.op === 'browserCheck') {
+        try {
+          return json(
+            (
+              await render(
+                this.env.BROWSER,
+                (q) => browserPool(this.env, q),
+                0,
+                b.engine,
+                sample,
+              )
+            )[0],
+          )
+        } catch (e) {
+          return json({
+            error: fault(e),
+            available: typeof this.env.BROWSER?.quickAction === 'function',
+          })
+        }
+      }
+      if (b.op === 'browserStats')
+        return json(await browserPool(this.env, { op: 'stats' }))
       if (b.op === 'notebook') return json(await notebook(db, b, key))
       if (b.op === 'index')
         return db.transaction(async (tx) => {
@@ -492,13 +524,24 @@ export class Inhabitant {
         })
       }
       if (w.lease) return reject(409)
+      const survey =
+        b.op === 'compareBrowsers' || (b.op === 'single' && b.compare === true)
+          ? (await browserPool(this.env, { op: 'stats' })).examples
+          : null
       try {
         const event = await db.transaction(async (tx) => {
           const current = await tx.get('life')
           check(!current.lease && w.seq === current.seq, 'busy')
           const v = migrate(current)
           let row
-          if (b.op === 'reply') {
+          if (b.op === 'compareBrowsers') {
+            check(
+              survey?.kitesurf && survey?.chromium && !v.comparison,
+              'missing',
+            )
+            v.comparison = survey
+            row = { type: 'browser_question', comparison: survey }
+          } else if (b.op === 'reply') {
             const text =
               typeof b.text === 'string' && b.text.trim().slice(0, 450)
             check(text, 'text')
@@ -516,10 +559,14 @@ export class Inhabitant {
                 (await tx.get('indexed1')) === v.seq,
               'invalid',
             )
+            if (survey) {
+              check(survey.kitesurf && survey.chromium, 'missing')
+              v.comparison = survey
+            }
             v.paused = false
             v.single = true
             v.due = now + 2000
-            row = { type: 'single_wake' }
+            row = { type: 'single_wake', comparison: survey }
           } else if (b.op === 'repairNotebook') {
             const prior = await tx.get(key(v.seq))
             check(
@@ -717,6 +764,14 @@ export class Inhabitant {
         {
           ...job.w,
           peer,
+          renderPage: (engine, url) =>
+            render(
+              env.BROWSER,
+              (q) => browserPool(env, q),
+              this.slot,
+              engine,
+              url,
+            ),
           fetchLibrary: (before) =>
             other
               .fetch('https://internal/library?before=' + (before || ''))
@@ -738,6 +793,7 @@ export class Inhabitant {
       if (w?.lease?.id !== job.w.calls) return
       w.lease = null
       delete w.repairNotice
+      delete w.comparison
       const b = w.budget
       b.used = Math.ceil((b.used - job.hold + cost.neurons) * 1000) / 1000
       if (cost.source === 'tokens') b.avg = b.avg * 0.72 + cost.neurons * 0.28
@@ -845,6 +901,7 @@ export default {
         enabled: env.ENABLED === '1',
         share: cap(env),
         pair: !!env.PAIR,
+        browser: typeof env.BROWSER?.quickAction === 'function',
       })
     if (['/api/world', '/api/history'].includes(p)) {
       const canonical = new URL(u.origin + p)
@@ -870,6 +927,7 @@ export default {
           a.other = {
             name: other.name,
             requests: other.requests,
+            browserOpinion: other.browserOpinion,
             id: other.id,
             slot: 3 - slot,
             site: other.site,

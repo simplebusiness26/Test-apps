@@ -561,7 +561,9 @@ export function creator({
             ),
           )
           for (const line of [
-            n.finding,
+            n.finding &&
+              (n.interpretation ? 'Finding · ' : 'Reflection or finding · ') +
+                n.finding,
             n.gap && 'Open question · ' + n.gap,
             ...(n.questions || []),
             n.project && 'Project · ' + n.project,

@@ -158,7 +158,7 @@ export const domains = [
   'www.tate.org.uk',
   'www.blender.org',
 ]
-function safe(a, base) {
+export function safe(a, base) {
   try {
     const u = new URL(a, base)
     if (

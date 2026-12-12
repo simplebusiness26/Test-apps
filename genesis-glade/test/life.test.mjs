@@ -78,7 +78,7 @@ test('validated activities and private records', async () => {
     )
     const p = enact(w, d, 2000)
     w.seq++
-    if (action === 'diary') assert(!p.work)
+    if (action === 'diary') assert.equal(p.work.content, 'test')
     assert.equal(w.born, 1000)
     assert(!JSON.stringify(publicView(w, 2300)).includes('private fixture'))
   }
@@ -237,7 +237,7 @@ test('normalises one nested decision without inferring a verb or expanding autho
   )
 })
 
-test('pocket notebook keeps voluntary pages separate from movement, never publishes private writing', async () => {
+test('pocket notebook keeps voluntary pages separate from movement, always publishes diary entries', async () => {
   const w = birth(12345, 380)
   const d = await perform(candidate, w, {})
   enact(w, d, 12360)
@@ -259,9 +259,9 @@ test('pocket notebook keeps voluntary pages separate from movement, never publis
   const note = await perform(withBook, w, {})
   assert.equal(note.pages.length, 2)
   const saved = enact(w, note, 12400)
-  assert.equal(saved.pages.length, 1)
-  assert.equal(saved.pages[0].kind, 'music')
-  assert(!JSON.stringify(saved).includes('test reflection'))
+  assert.equal(saved.pages.length, 2)
+  assert.equal(saved.pages[1].kind, 'music')
+  assert(JSON.stringify(saved).includes('test reflection'))
   assert.equal(saved.kind, 'walk')
   const bad = await perform(
     {
@@ -280,7 +280,7 @@ test('pocket notebook keeps voluntary pages separate from movement, never publis
   )
   assert.equal(page.pages[0].event, 1)
 })
-test('notebook normalises optional event numbers and free text without assuming disclosure', async () => {
+test('notebook normalises optional event numbers and free text as public diary pages', async () => {
   const w = birth(12345, 380)
   enact(w, await perform(candidate, w, {}), 12360)
   w.seq++
@@ -288,7 +288,7 @@ test('notebook normalises optional event numbers and free text without assuming 
   const pageInput = (page) =>
     perform({ ...candidate, action: 'sit', page }, w, {})
   const a = await pageInput('A test sentence.')
-  assert.equal(a.pages[0].share, false)
+  assert.equal(a.pages[0].share, true)
   assert.equal(a.pages[0].contextual, true)
   assert.equal(a.pages[0].event, 1)
   const b = await pageInput({
@@ -329,7 +329,7 @@ test('first private records, first shared records and operator work remain disti
   assert.equal(w.firsts.request.id, 3)
   const view = publicView(w, now)
   assert.equal(view.firsts, undefined)
-  assert.equal(view.milestones.diary.id, 5)
+  assert.equal(view.milestones.diary.id, 1)
   assert.equal(view.milestones.creation.id, 4)
   assert.equal(view.milestones.request, undefined)
 })

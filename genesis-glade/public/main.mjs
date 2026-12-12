@@ -54,6 +54,7 @@ let replay,
   latest = 0,
   audio
 const desc = {
+  note: 'Writing research notes',
   letter: 'Writing a letter',
   lookup: 'Reviewing research',
   develop: 'Developing software',
@@ -361,6 +362,7 @@ function about() {
       'Drag to orbit and pinch to zoom. Tap a furnishing for a closer look. The animated poses interpret real decisions. Only work the inhabitant chooses to share appears here.',
       'muted',
     ),
+    button('Browser opinions', opinions),
     button('Life history', () => archive('Life')),
     button('Creator console', admin, 'subtle'),
   )
@@ -399,6 +401,13 @@ function card(e, tab) {
       ),
     )
     if (e.name) a.append(node('p', e.name + ' · ' + e.identity))
+    if (e.reflection)
+      a.append(node('strong', 'Reflection'), node('p', e.reflection))
+    if (e.browserOpinion)
+      a.append(
+        node('strong', 'Browser choice · ' + e.browserOpinion.choice),
+        node('p', e.browserOpinion.why),
+      )
     if (e.goal) a.append(node('p', e.goal))
     if (e.look)
       a.append(
@@ -650,6 +659,14 @@ async function archive(tab, ref) {
     }
     body.append(ledger)
   }
+  if (tab === 'Diary')
+    body.append(
+      node(
+        'p',
+        'Every diary entry is public. Each resident decides when to write. Reflections also appear in Life history.',
+        'muted',
+      ),
+    )
   input.placeholder = 'Search ' + tab.toLowerCase()
   input.setAttribute('aria-label', input.placeholder)
   const results = node('section'),
@@ -724,6 +741,51 @@ const requestStatus = {
   'approved for setup': 'Waiting for setup',
   approved: 'Added',
   declined: 'Declined',
+}
+function opinions() {
+  open('Browser opinions')
+  const area = node('section')
+  body.append(area)
+  const draw = () => {
+    if (!world?.other) {
+      area.replaceChildren(node('p', 'Reading both records…'))
+      return
+    }
+    area.replaceChildren(
+      node(
+        'p',
+        'The two browsers were asked to read the same page. Each resident can give an independent opinion.',
+      ),
+    )
+    for (const p of [world, world.other].sort((a, b) => a.slot - b.slot)) {
+      const x = p.browserOpinion,
+        card = node('article', null, 'details')
+      card.append(
+        node('small', p.name),
+        node(
+          'h3',
+          x
+            ? {
+                kitesurf: 'Kitesurf',
+                chromium: 'Chromium',
+                both: 'Both',
+                undecided: 'Undecided',
+              }[x.choice]
+            : 'No opinion recorded',
+        ),
+      )
+      if (x)
+        card.append(node('p', x.why), node('small', when(x.at) + ' · #' + x.id))
+      area.append(card)
+    }
+  }
+  draw()
+  const id = setInterval(() => {
+    if (!area.isConnected || world?.other) {
+      clearInterval(id)
+      if (area.isConnected) draw()
+    }
+  }, 700)
 }
 function requests() {
   open('Requests')
@@ -861,5 +923,6 @@ clock()
 update()
 setInterval(clock, 3000)
 setInterval(update, 26000)
-if (new URLSearchParams(location.search).has('requests')) requests()
+if (new URLSearchParams(location.search).has('opinions')) opinions()
+else if (new URLSearchParams(location.search).has('requests')) requests()
 else if (location.pathname === '/creator') admin()
