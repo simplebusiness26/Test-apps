@@ -2,7 +2,8 @@ import {GEMMA,BACKUP,MAX_OUTPUT,MAX_BYTES} from './inference.mjs';
 export const FREE_NEURONS=10000;
 export const OTHER_APPS_RESERVE=4500;
 export const LAG_MARGIN=500;
-export const ONE_NEURONS=FREE_NEURONS-OTHER_APPS_RESERVE-LAG_MARGIN;
+// Elowen has a separate 4000-neuron partition; preserve the 4500 other-app reserve and 500 margin.
+export const ONE_NEURONS=1000;
 export const MIN=60000;
 export const dayOf=t=>new Date(t).toISOString().slice(0,10);
 export const midnight=t=>Date.parse(dayOf(t)+'T00:00:00Z')+86400000;
