@@ -7,8 +7,8 @@ r.seed(84)
 b.ops.wm.read_factory_settings(use_empty=True)
 s=b.context.scene
 s.render.engine='CYCLES'
-s.cycles.samples=8
-s.cycles.use_denoising=True
+s.cycles.samples=24
+s.cycles.use_denoising=False
 s.render.resolution_x=1080
 s.render.resolution_y=810
 s.render.resolution_percentage=100
