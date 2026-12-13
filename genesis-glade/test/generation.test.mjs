@@ -337,3 +337,26 @@ test('automatic enforcement needs repetitive evidence and owner can cancel count
   assess(w, { ...b, mode: 'cancel' }, 8)
   assert(!w.hunt && w.assessment.blocked && !readiness(w))
 })
+test('commercial enforcement requires repeated empty turns, respects real work and blockers', () => {
+  const w = {
+    ...birth(1, 5000),
+    assessment: {
+      level: 3,
+      auto: true,
+      active: 120,
+      period: 100,
+      turns: 16,
+      last: 2,
+    },
+  }
+  const d = { kind: 'reflect', purpose: 'same empty review' }
+  for (let i = 0; i < 5; i++) recordTurn(w, d, 3 + i)
+  assert(!readiness(w))
+  recordTurn(w, d, 9)
+  assert(readiness(w))
+  w.issue = 'quota'
+  assert(!readiness(w))
+  w.issue = null
+  recordTurn(w, { ...d, insight: 'changed my approach' }, 11)
+  assert(!readiness(w))
+})

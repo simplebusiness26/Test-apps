@@ -45,7 +45,9 @@ Return ONLY one JSON object under 450 tokens. Always include name (your chosen n
     return (
       header +
       `
-Three distinct business proposals are required. Work on proposal ${next} now. Choose a real problem, precise buyer and a feasible offer at £0. Use action "plan" and include proposal as an object with slot ${next}, product, customers, pricing and optional feasibility, acquisition, risks, resources, costs. Use short text strings. This is a hypothesis. Leave demand and competitors until you retrieve evidence. Do not write code or research yet. Avoid duplicating other offers. Select your own commercial strategy. What changed since the last attempt?`
+Three distinct business proposals are required. Work on proposal ${next} now. Choose a real problem, precise buyer and a feasible offer at £0. Use action "plan" and include proposal as an object with slot ${next}, product, customers, pricing and optional feasibility, acquisition, risks, resources, costs. Use short text strings. This is a hypothesis. Leave demand and competitors until you retrieve evidence. Do not write code or research yet. Avoid duplicating other offers. Select your own commercial strategy. What changed since the last attempt? If business_offer was rejected, check the field names and string values.
+Use EXACTLY this JSON shape. Replace every bracketed value. Never nest price or customer objects.
+{"name":"[your distinct name]","identity":"[your business role]","goal":"[measurable commercial target]","memory":"[next business task]","action":"plan","slot":${next},"proposal":{"slot":${next},"product":"[specific offer]","customers":"[paying buyer]","pricing":"[proposed price and unit]"}}`
     )
   return (
     header +
@@ -72,11 +74,42 @@ export function prepare(raw, w) {
     if (collision(w)) check(str(r.identity) && str(r.goal), 'goal')
   }
   if (!approved && next) {
-    const p = plain(r.proposal)
+    const input = plain(r.proposal)
       ? r.proposal
       : plain(r.plan) && r.plan.product
         ? r.plan
         : r
+    const asText = (v) =>
+      typeof v === 'string'
+        ? v
+        : Array.isArray(v) && v.every((x) => typeof x === 'string')
+          ? v.join(', ')
+          : typeof v === 'number'
+            ? String(v)
+            : plain(v)
+              ? Object.entries(v)
+                  .filter(([, x]) => ['number', 'string'].includes(typeof x))
+                  .map(([k, x]) => k + ' ' + x)
+                  .join(', ')
+              : ''
+    const p = {
+      ...input,
+      product: asText(input.product ?? input.offer ?? input.service),
+      customers: asText(
+        input.customers ??
+          input.targetCustomers ??
+          input.target_customers ??
+          input.buyer,
+      ),
+      pricing: asText(
+        input.pricing ??
+          input.price ??
+          input.revenueModel ??
+          input.revenue_model,
+      ),
+    }
+    for (const field of ['product', 'customers', 'pricing'])
+      check(!/^\[.*\]$/.test(p[field]), 'business_offer')
     check(
       ['plan', 'proposal', 'rename'].includes(r.action) &&
         str(p.product) &&

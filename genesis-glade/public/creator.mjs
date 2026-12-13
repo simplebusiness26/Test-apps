@@ -466,7 +466,7 @@ export function creator({
       ),
       node(
         'p',
-        'Automatic enforcement is optional at the critical warning. It requires a further review period without progress ending in six consecutive walks.',
+        'Automatic enforcement is optional at the critical warning. It requires a further review period without progress ending in six identical empty planning or reflection actions in a row.',
       ),
       button(
         'View business plans',
@@ -613,7 +613,7 @@ export function creator({
           !confirm(
             'I checked deliverables, demand, effort, quality, learning and spending. Sustained neglect is documented and no external blocker applies.' +
               (auto
-                ? ' Automatic death requires a further full period without progress ending in six consecutive walks.'
+                ? ' Automatic death requires a further full period without progress ending in six identical empty planning or reflection actions in a row.'
                 : ''),
           )
         )

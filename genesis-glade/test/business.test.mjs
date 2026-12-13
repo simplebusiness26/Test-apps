@@ -138,3 +138,23 @@ test('paired commercial boot, distinct names, no unscoped activity or invented e
   )
   assert.equal(publicView(w, 30).readyCount, 0)
 })
+test('normalises model-supplied buyer and price structures without adding a price', async () => {
+  const w = { ...birth(0, 5000), workstation: true }
+  const raw = {
+    name: 'Example',
+    identity: 'Founder',
+    goal: 'Make sales',
+    memory: 'check fit',
+    action: 'plan',
+    proposal: {
+      offer: 'Letters',
+      targetCustomers: ['Dentists'],
+      pricing: { GBP: 8, unit: 'monthly' },
+    },
+  }
+  const d = await perform(raw, w, new Map())
+  assert.equal(d.proposal.pricing, 'GBP 8, unit monthly')
+  assert.equal(d.proposal.customers, 'Dentists')
+  delete raw.proposal.pricing
+  await assert.rejects(perform(raw, w, new Map()), /business_offer/)
+})

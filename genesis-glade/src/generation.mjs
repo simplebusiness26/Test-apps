@@ -235,7 +235,26 @@ export function recordTurn(w, d, now) {
             Math.min(900000, now - Math.max(a.last, w.restUntil || 0)),
           ),
       )
-    a.idle = d.kind === 'walk' ? (a.idle || 0) + 1 : 0
+    // Only repeat submissions of the same empty review count as idle in the workstation.
+    const empty =
+      ['plan', 'reflect'].includes(d.kind) &&
+      !d.intent &&
+      !d.proposal &&
+      !d.finding &&
+      !d.gap &&
+      !d.insight &&
+      !d.pages?.length &&
+      d.purpose
+    const signature = empty
+      ? d.kind + '|' + d.purpose.trim().toLowerCase()
+      : null
+    a.idle =
+      d.kind === 'walk' || (signature && signature === a.emptyReview)
+        ? (a.idle || 0) + 1
+        : signature
+          ? 1
+          : 0
+    a.emptyReview = signature
     if (['search', 'visit', 'research'].includes(d.kind) && d.articles?.length)
       a.progress = true
     if (
