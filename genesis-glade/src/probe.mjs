@@ -38,3 +38,20 @@ export async function probe(ai) {
   }
   return { day: day(Date.now()), runs }
 }
+
+// Older releases kept the last 12 audit rows. Never report older unknown
+// amounts as actual usage. Future calls carry a running token subtotal.
+export function breakdown(w, now) {
+  const b = w.budget
+  if (b.day !== day(now)) return { tokens: 0, held: 0 }
+  const tokens =
+    b.tokens ??
+    w.audit.reduce(
+      (n, x) =>
+        x.at && day(x.at) === b.day && x.cost?.source === 'tokens'
+          ? n + x.cost.neurons
+          : n,
+      0,
+    )
+  return { tokens, held: Math.max(0, b.used - tokens) }
+}

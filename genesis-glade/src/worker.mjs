@@ -1,4 +1,4 @@
-import { probe } from './probe.mjs'
+import { probe, breakdown } from './probe.mjs'
 import { payment, account } from './commerce.mjs'
 import {
   extract,
@@ -412,6 +412,7 @@ export class Inhabitant {
       }
       if (b.op === 'providerStatus')
         return json({
+          previousDay: this.env.PREVIOUS_METERED,
           sample: this.env.METERED,
           day: this.env.SHARE_DAY,
           signal: w.providerSignal,
@@ -734,6 +735,14 @@ export class Inhabitant {
           world: publicView(w, now),
           modules,
           slot: this.slot,
+          inference: {
+            ...breakdown(w, now),
+            probe: await db.get('probeResult'),
+            sample: this.env.METERED,
+            day: this.env.SHARE_DAY,
+            at: this.env.METERED_AT,
+            previous: this.env.PREVIOUS_METERED,
+          },
           assessment: w.assessment,
           blocked: blocked(w),
           ready: readiness(w),
@@ -1111,7 +1120,7 @@ export class Inhabitant {
             await tx.deleteAlarm()
             return
           }
-          w.issue = 'daily_reserve'
+          w.issue = permit.s.providerUntil > now ? 'quota' : 'daily_reserve'
           w.due =
             permit.s.providerUntil > now
               ? Math.min(reset(now), permit.s.providerUntil + this.slot * 30000)
@@ -1225,6 +1234,8 @@ export class Inhabitant {
       delete w.repairNotice
       if (decision || w.errors >= 1) delete w.comparison
       const b = w.budget
+      b.tokens =
+        breakdown(w, at).tokens + (cost.source === 'tokens' ? cost.neurons : 0)
       b.used = Math.ceil((b.used - job.hold + cost.neurons) * 1000) / 1000
       if (cost.source === 'tokens') b.avg = b.avg * 0.72 + cost.neurons * 0.28
       let published,

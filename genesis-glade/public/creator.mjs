@@ -147,7 +147,7 @@ export function creator({
           w.budget.used.toFixed(2) +
           ' of ' +
           w.budget.cap +
-          ' neurons today\n' +
+          ' neurons including holds\n' +
           (s.alarm ? 'Next wake ' + when(s.alarm) : 'Clock paused') +
           '\nArchive ' +
           s.replica +
@@ -157,6 +157,57 @@ export function creator({
           w.schema,
       ),
     )
+    if (s.inference) {
+      const m = s.inference
+      info.append(
+        node(
+          'p',
+          m.tokens.toFixed(2) +
+            ' neurons from token counts · ' +
+            m.held.toFixed(2) +
+            ' reserved or unconfirmed',
+        ),
+      )
+      if (m.at && m.sample)
+        info.append(
+          node(
+            'p',
+            'Cloudflare account snapshot at ' +
+              when(Number(m.at)) +
+              ' · ' +
+              Number(m.sample).toFixed(2) +
+              ' neurons since midnight UTC' +
+              (m.previous
+                ? ' · preceding UTC day ' + Number(m.previous).toFixed(2)
+                : ''),
+          ),
+        )
+      const probe = residents[0]?.inference?.probe
+      if (probe)
+        for (const r of probe.runs)
+          info.append(
+            node(
+              'p',
+              when(r.at) +
+                ' · ' +
+                r.model.split('/').pop() +
+                ' · ' +
+                (r.accepted
+                  ? 'Provider accepted test'
+                  : 'Provider refused test ' + (r.code || r.kind)),
+            ),
+          )
+      if (w.issue === 'quota')
+        body.append(
+          node(
+            'p',
+            w.name +
+              ' · Cloudflare has paused AI calls. No commercial penalty.' +
+              (s.alarm ? ' Next check ' + when(s.alarm) : ''),
+            'details',
+          ),
+        )
+    }
     if (s.failedQueries?.length) {
       const failures = node('details')
       failures.append(node('summary', 'Recent research problems'))
@@ -405,7 +456,7 @@ export function creator({
           w.count +
           ' decisions · ' +
           Math.ceil(w.budget.used) +
-          ' neurons today',
+          ' neurons including holds',
       ),
     )
     if (!active)

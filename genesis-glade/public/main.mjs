@@ -320,6 +320,18 @@ function clock() {
       world.research.topic
     return
   }
+  if (world.issue === 'quota' && !world.paused) {
+    $('activity').textContent =
+      'AI on hold · ' +
+      (world.due > at
+        ? 'Next check ' +
+          new Date(world.due).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : 'Waiting for Cloudflare')
+    return
+  }
   if (world.issue || world.paused)
     what = world.paused
       ? 'Clock paused'

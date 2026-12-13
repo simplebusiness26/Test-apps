@@ -44,3 +44,20 @@ test('diagnostic is charged to shared headroom only once, never overwrites provi
   ).s
   assert.equal(ledger(s, b, now).s.providerUntil, now + 3600000)
 })
+import { breakdown } from '../src/probe.mjs'
+test('unknown amounts stay held and separate from token usage across rollover', () => {
+  const day = '2026-12-13',
+    at = Date.parse(day + 'T01:00:00Z')
+  const w = {
+    budget: { day, used: 199 },
+    audit: [
+      { at, cost: { neurons: 39, source: 'tokens' } },
+      { at, cost: { neurons: 160, source: 'reserved' } },
+      { at: at - 86400000, cost: { neurons: 10, source: 'tokens' } },
+    ],
+  }
+  assert.deepEqual(breakdown(w, at), { tokens: 39, held: 160 })
+  w.budget.tokens = 40
+  assert.deepEqual(breakdown(w, at), { tokens: 40, held: 159 })
+  assert.deepEqual(breakdown(w, at + 86400000), { tokens: 0, held: 0 })
+})
