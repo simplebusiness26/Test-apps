@@ -97,7 +97,15 @@ export function creator({
       }
       if (
         events.length !== end ||
-        events.some((e, i) => e.life !== life || e.id !== i + 1)
+        events.at(-1)?.life !== life ||
+        events.some(
+          (e, i) =>
+            e.id !== i + 1 ||
+            (i > 0 &&
+              (e.type === 'succession'
+                ? e.death.id !== events[i - 1].life
+                : e.life !== events[i - 1].life)),
+        )
       )
         throw Error('Backup incomplete.')
       download(
@@ -380,13 +388,233 @@ export function creator({
       business.append(box)
     }
     business.append(
-      node('p', 'The Maw · Dormant during preparation'),
+      node('p', 'The Maw · ' + (w.hunt ? 'Hunting' : s.levels[w.danger || 0])),
       button(
         'Preview chase and attack',
         () => location.assign('/?preview=maw&resident=' + slot),
         'subtle',
       ),
     )
+    const a = s.assessment
+    business.append(
+      node(
+        'p',
+        'Generation ' +
+          (1 + (w.generation || 0)) +
+          ' · ' +
+          w.count +
+          ' decisions · ' +
+          Math.ceil(w.budget.used) +
+          ' neurons today',
+      ),
+    )
+    if (!active)
+      business.append(
+        node(
+          'p',
+          'Assessment starts after approval of a business and its resources.',
+        ),
+      )
+    if (w.hunt)
+      business.append(
+        button('Cancel before the chase starts', () =>
+          act(
+            'assessment',
+            {
+              life: w.id,
+              seq: w.seq,
+              mode: 'cancel',
+              note: 'Creator intervened before the chase. Assessment on hold.',
+            },
+            'Hunt cancelled.',
+          ),
+        ),
+        button('Watch the hunt', () => location.assign('/?resident=' + slot)),
+      )
+    else if (active) {
+      const note = node('textarea')
+      note.placeholder = 'Evidence, blocker or milestone and what must change'
+      const hours = node('input')
+      hours.type = 'number'
+      hours.min = 24
+      hours.max = 2160
+      hours.value = 72
+      const submit = (mode, auto = false) => {
+        if (note.value.trim().length < 12)
+          return alert('Describe the evidence and next step.')
+        if (
+          mode === 'release' &&
+          prompt(
+            'This will permanently kill ' +
+              w.name +
+              ' in Glade. Enter the name to confirm.',
+          ) !== w.name
+        )
+          return
+        if (
+          mode === 'warn' &&
+          !confirm(
+            'I checked deliverables, demand, effort, quality, learning and spending. Sustained neglect is documented and no external blocker applies.' +
+              (auto
+                ? ' Automatic death requires a further full period without progress ending in six consecutive walks.'
+                : ''),
+          )
+        )
+          return
+        if (
+          mode === 'start' &&
+          !confirm(
+            'All agreed resources are available. Start a fair review window?',
+          )
+        )
+          return
+        act(
+          'assessment',
+          {
+            life: w.id,
+            seq: w.seq,
+            note: note.value,
+            mode,
+            ready: true,
+            confirmed: true,
+            auto,
+            hours: Number(hours.value),
+          },
+          'Assessment saved.',
+        )
+      }
+      if (a)
+        business.append(
+          node('p', a.note),
+          node(
+            'p',
+            Math.floor(a.active / 60000) +
+              ' active minutes of ' +
+              a.period / 60000 +
+              ' · ' +
+              a.turns +
+              ' decisions' +
+              (a.progress ? ' · evidence awaiting review' : ''),
+          ),
+        )
+      business.append(note)
+      if (!a)
+        business.append(
+          node('p', 'Active hours per review window · 24 to 2160'),
+          hours,
+          button('Begin assessment', () => submit('start')),
+        )
+      else {
+        business.append(
+          button(a.blocked ? 'Resolve blocker' : 'Record blocker', () =>
+            submit(a.blocked ? 'resume' : 'block'),
+          ),
+          button('Recognise progress', () => submit('progress')),
+        )
+        if (
+          !s.blocked &&
+          a.active >= a.period &&
+          a.turns >= 6 &&
+          a.level <= 3
+        ) {
+          business.append(
+            button(
+              a.level === 3
+                ? 'Renew critical review without automation'
+                : 'Issue next warning',
+              () => submit('warn'),
+            ),
+          )
+          if (a.level === 2)
+            business.append(
+              button('Critical warning with automatic enforcement', () =>
+                submit('warn', true),
+              ),
+            )
+        }
+        if (s.ready)
+          business.append(button('Release the Maw', () => submit('release')))
+      }
+      if (s.blocked)
+        business.append(
+          node(
+            'p',
+            'Assessment held for resources, provider, pause or owner review.',
+          ),
+        )
+    }
+
+    for (const death of w.scars || [])
+      business.append(
+        button(
+          'Download archived state · ' + (death.name || death.id),
+          async () => {
+            const data = await call('archivedState', { life: death.id })
+            if (data?.id === death.id)
+              download(
+                new Blob([JSON.stringify(data)], { type: 'application/json' }),
+                'Glade-private-' + death.id + '.json',
+              )
+          },
+          'subtle',
+        ),
+      )
+    if (active && !w.hunt) {
+      if (a?.rewardDue)
+        for (const module of ['greenhouse', 'cottage', 'lantern'])
+          business.append(
+            button('Award ' + module, () =>
+              act(
+                'reward',
+                { life: w.id, module },
+                'Reward placed in the world.',
+              ),
+            ),
+          )
+      const finance = node('details', null, 'options'),
+        charge = node('input'),
+        secret = node('input'),
+        cost = node('input'),
+        ref = node('input')
+      charge.placeholder = 'Stripe charge ID'
+      secret.type = 'password'
+      secret.autocomplete = 'off'
+      secret.placeholder = 'One-time read-only restricted key'
+      cost.type = 'number'
+      cost.placeholder = 'Actual cost in pence'
+      ref.placeholder = 'Unique invoice reference'
+      finance.append(
+        node('summary', 'Business ledger'),
+        node(
+          'p',
+          'GBP only. Set charge metadata glade_life to ' +
+            w.id +
+            '. Use a restricted read-only Stripe key. Recheck each charge after refunds or disputes. No money moves here.',
+        ),
+        charge,
+        secret,
+        button('Verify charge', () => {
+          const k = secret.value
+          secret.value = ''
+          act(
+            'receipt',
+            { life: w.id, charge: charge.value.trim(), secret: k },
+            'Charge reconciled.',
+          )
+        }),
+        cost,
+        ref,
+        button('Record incurred cost', () => {
+          if (confirm('Record this expense permanently?'))
+            act(
+              'cost',
+              { life: w.id, pence: Number(cost.value), reference: ref.value },
+              'Cost recorded.',
+            )
+        }),
+      )
+      business.append(finance)
+    }
     body.append(business)
     function picker(parent, request) {
       const help = {

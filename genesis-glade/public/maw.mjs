@@ -2,7 +2,7 @@ import * as T from 'three'
 import { inhabitant } from './rig.mjs'
 
 // A local rehearsal. No requests, mutations, or autonomous events.
-export function rehearsal(renderer, state) {
+export function rehearsal(renderer, state, synchronized = false) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(46, 1, 0.05, 55)
   scene.background = new T.Color(0x122433)
@@ -148,7 +148,7 @@ export function rehearsal(renderer, state) {
   const witness = state.other && inhabitant(state.other.look, state.other.slot)
   if (witness) scene.add(witness.rig)
   const smooth = T.MathUtils.smoothstep
-  const start = performance.now()
+  const start = synchronized ? 0 : performance.now()
   return (ms) => {
     const t = Math.max(0, (ms - start) / 1000)
     const run = smooth(t, 1.6, 2.2) * (1 - smooth(t, 9.8, 10.35))

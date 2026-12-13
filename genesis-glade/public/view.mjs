@@ -185,7 +185,27 @@ export function viewer(canvas, inspect) {
     camera.updateProjectionMatrix()
     renderer.shadowMap.needsUpdate = true
   }
+  const marks = new Map()
   function change(s) {
+    for (const life of [s, s.other].filter(Boolean)) {
+      for (const scar of life.scars || []) {
+        if (marks.has(scar.id)) continue
+        const pos = position(life, scar.site) || places.garden
+        const mark = new T.Group()
+        mark.position.set(pos[0], 0.31, pos[1] + 0.84)
+        for (const i of [-1, 0, 1]) {
+          const cut = new T.Mesh(
+            new T.BoxGeometry(0.065, 0.03, 1.14),
+            new T.MeshBasicMaterial({ color: 0xff5226 }),
+          )
+          cut.position.x = i * 0.26
+          cut.rotation.y = 0.35
+          mark.add(cut)
+        }
+        marks.set(scar.id, mark)
+        scene.add(mark)
+      }
+    }
     const additions = (s.other?.objects || []).map((o) => ({ ...o, at: o.at }))
     state = {
       ...s,
@@ -239,12 +259,36 @@ export function viewer(canvas, inspect) {
       Visit: [0.12, 0.414, 6.84],
     }[m]
   }
-  let play
+  let liveAttack, playingId, play
   const preview = new URLSearchParams(location.search).get('preview') === 'maw'
   function render(ms) {
     requestAnimationFrame(render)
     if (!state || document.hidden || ms - prev < (reduced ? 55 : 30)) return
     if (w !== canvas.clientWidth || h !== canvas.clientHeight) resize()
+    const stamp = Date.now() + offset
+    const hunt = [state.hunt, state.other?.hunt].find(
+      (x) => x && stamp >= x.start && stamp < x.end,
+    )
+    if (!preview && hunt) {
+      if (playingId !== hunt.id) {
+        playingId = hunt.id
+        liveAttack = rehearsal(
+          renderer,
+          { ...hunt, other: hunt.id === state.id ? state.other : state },
+          true,
+        )
+        document.body.classList.add('rehearsal')
+      }
+      prev = ms
+      liveAttack(stamp - hunt.start)
+      return
+    }
+    if (playingId) {
+      document.body.classList.remove('rehearsal')
+      playingId = null
+      liveAttack = null
+      refreshAt = 0
+    }
     if (preview) {
       if (!play) {
         play = rehearsal(renderer, state)

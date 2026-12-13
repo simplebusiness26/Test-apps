@@ -15,18 +15,28 @@ export function verify({ state: s, events }) {
   assert(s?.id && s.born && s.schema && !s.lease, 'Incomplete or busy snapshot')
   assert.equal(s.seq, events.length)
   assert.equal(events[0].type, 'birth')
-  assert.equal(events[0].at, s.born)
+  let life = events[0].life,
+    born = events[0].at
   let count = 0,
     previous = null
   const fingerprint = (memory) =>
     createHash('sha256')
-      .update(s.id + memory)
+      .update(life + memory)
       .digest('hex')
       .slice(0, 20)
   for (let i = 0; i < events.length; i++) {
     const row = events[i]
     assert.equal(row.id, i + 1)
-    assert.equal(row.life, s.id)
+    if (row.type === 'succession') {
+      assert.equal(row.death.id, life)
+      assert.notEqual(row.life, life)
+      assert(row.at >= row.death.end)
+      life = row.life
+      born = row.at
+      previous = null
+      count = 0
+    }
+    assert.equal(row.life, life)
     if (row.audit)
       assert(row.audit.memoryIn === previous, 'Memory handover mismatch')
     if (row.type === 'decision') {
@@ -35,6 +45,8 @@ export function verify({ state: s, events }) {
       assert(row.audit.memoryOut === previous, 'Memory checksum mismatch')
     }
   }
+  assert.equal(life, s.id)
+  assert.equal(born, s.born)
   assert.equal(s.count, count)
   assert(
     !previous || fingerprint(s.memory) === previous,

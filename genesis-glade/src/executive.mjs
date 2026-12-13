@@ -216,7 +216,38 @@ export async function extraTool(d, raw, w, db, send, key) {
     )
   if (d.kind === 'develop') {
     let base
-    if (raw.fork != null || raw.ref != null) {
+    if (raw.baseRef != null) {
+      check(
+        Number.isSafeInteger(raw.baseRef) &&
+          raw.baseRef > 0 &&
+          !raw.fork &&
+          !raw.ref,
+        'unknown_ref',
+      )
+      const slot = raw.baseSlot || w.slot
+      const item = await w.catalogue(slot, undefined, raw.baseRef)
+      check(item?.kind === 'develop', 'unknown_ref')
+      if (item.life !== w.id && item.life !== w.peer?.id) {
+        d.reconsider = {}
+        for (const field of [
+          'attempt',
+          'evidence',
+          'failure',
+          'opportunity',
+          'change',
+          'reason',
+          'resources',
+          'measure',
+        ]) {
+          const value = str(raw.reconsider?.[field], 160)
+          check(value.length >= 6, 'missing_text')
+          d.reconsider[field] = value
+        }
+      }
+      if (!item.share) d.share = false
+      d.parent = { life: item.life, id: item.id, slot }
+      base = item.content.files
+    } else if (raw.fork != null || raw.ref != null) {
       const id = raw.fork ?? raw.ref
       check(
         Number.isSafeInteger(id) && id > 0 && !(raw.fork && raw.ref),
@@ -234,6 +265,7 @@ export async function extraTool(d, raw, w, db, send, key) {
           row?.decision?.pages?.find((p) => p.kind === 'develop') ||
           row?.decision
         check(previous?.kind === 'develop', 'unknown_ref')
+        if (previous.parent && !previous.share) d.share = false
         base = previous.content.files
         d.parent = { id, life: w.id }
       }

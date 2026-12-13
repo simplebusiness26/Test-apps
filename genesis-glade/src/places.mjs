@@ -24,6 +24,7 @@ export const labels = {
 }
 export const actionSites = {
   art: 'studio',
+  develop: 'lab',
   code: 'lab',
   music: 'music',
   research: 'library',

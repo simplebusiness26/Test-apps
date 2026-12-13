@@ -346,7 +346,9 @@ export function validate(d, w) {
   const goal = str(d.goal, 150) || w.goal,
     memory = clean(d.memory, 480)
   check(goal, 'goal')
-  const site = str(d.site, 24) || actionSites[kind] || w.site
+  const site = ['develop', 'code'].includes(kind)
+    ? 'lab'
+    : str(d.site, 24) || actionSites[kind] || w.site
   check(stations(w).includes(site), 'unknown_site')
   let content = d.content
   if (kind === 'diary') {

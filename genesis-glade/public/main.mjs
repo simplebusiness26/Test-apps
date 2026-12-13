@@ -179,7 +179,9 @@ function inspect(o) {
       'subtle',
     ),
   )
-  if (['lab', 'studio', 'music', 'library'].includes(o.site))
+  if (o.site === 'studio')
+    body.append(button('View drawings', () => archive('Drawings'), 'subtle'))
+  else if (['lab', 'music', 'library'].includes(o.site))
     body.append(
       button('Browse creations', () => archive('Creations'), 'subtle'),
     )
@@ -404,6 +406,25 @@ function card(e, tab) {
     work = e.work
   a.append(node('time', when(e.at) + ' · #' + e.id))
   if (tab === 'Life' || tab === 'Research') {
+    if (e.death)
+      a.append(
+        node('h3', e.death.name + ' was killed by the Maw'),
+        node(
+          'p',
+          'Generation ' +
+            (e.death.generation + 1) +
+            ' · ' +
+            where(e.death.site),
+        ),
+      )
+    if (e.kind === 'assessment')
+      a.append(
+        node(
+          'p',
+          'Commercial review · ' +
+            ['Dormant', 'Warning', 'Approaching', 'Critical danger'][e.level],
+        ),
+      )
     if (e.message) a.append(node('p', e.message))
     a.append(
       node(
@@ -740,6 +761,49 @@ async function archive(tab, ref) {
     }
     const ledger = node('div', null, 'details')
     ledger.append(
+      node(
+        'small',
+        'Generation ' +
+          (1 + (world.generation || 0)) +
+          ' · ' +
+          ['Dormant', 'Warning', 'Approaching', 'Critical danger'][
+            world.danger || 0
+          ],
+      ),
+      node(
+        'p',
+        (world.operating ? 'Approved business' : 'Proposal stage') +
+          ' · ' +
+          Math.ceil(world.budget.used) +
+          ' neurons today',
+      ),
+      node(
+        'p',
+        world.balance
+          ? 'Last reconciled sales £' +
+              (world.balance.revenue / 100).toFixed(2) +
+              ' · fees £' +
+              (world.balance.fees / 100).toFixed(2) +
+              ' · owner-recorded costs £' +
+              (world.balance.costs / 100).toFixed(2) +
+              ' · estimated net £' +
+              (world.balance.profit / 100).toFixed(2) +
+              ' · ' +
+              world.balance.customers +
+              ' identified paying customers'
+          : 'No commercial receipts recorded.',
+      ),
+      ...(world.scars || []).map((x) =>
+        node(
+          'p',
+          (x.name || 'Unnamed') +
+            ' · killed by the Maw · ' +
+            when(x.at) +
+            ' · ' +
+            x.decisions +
+            ' decisions',
+        ),
+      ),
       node('small', 'Milestones'),
       node(
         'p',
@@ -789,6 +853,7 @@ async function archive(tab, ref) {
     let q = input.value.trim().toLowerCase()
     const show = entries.filter(
       (e) =>
+        (tab !== 'Drawings' || e.kind === 'art') &&
         (!ref || e.id === ref) &&
         (tab === 'Life' ||
           (tab === 'Research' && e.research) ||
@@ -804,9 +869,11 @@ async function archive(tab, ref) {
       ? 'No matches on these pages.'
       : tab === 'Diary'
         ? 'No public diary entries yet.'
-        : tab === 'Creations'
-          ? 'No work has been shared here yet.'
-          : 'No public events yet.'
+        : tab === 'Drawings'
+          ? 'No public drawings on these pages.'
+          : tab === 'Creations'
+            ? 'No work has been shared here yet.'
+            : 'No public events yet.'
     more.hidden = done
   }
   async function loadMore() {
@@ -965,6 +1032,24 @@ async function update() {
     lastFetch = Date.now()
     offset = s.serverTime - lastFetch
     world = s
+    const hunt = s.hunt || s.other?.hunt
+    if (hunt && hunt.start > s.serverTime)
+      notice(
+        'The Maw is approaching ' +
+          hunt.name +
+          ' · ' +
+          Math.ceil((hunt.start - s.serverTime) / 1000) +
+          ' seconds',
+      )
+    if (hunt && !window.mawTimer) {
+      window.mawTimer = setTimeout(
+        () => {
+          window.mawTimer = null
+          update()
+        },
+        Math.max(4000, hunt.end - s.serverTime + 1000),
+      )
+    }
     if (s.other) {
       const tabs = $('pair')
       tabs.hidden = false
@@ -1034,7 +1119,9 @@ clock()
 update()
 setInterval(clock, 3000)
 setInterval(update, 26000)
-if (new URLSearchParams(location.search).has('creations')) archive('Creations')
+if (new URLSearchParams(location.search).has('drawings')) archive('Drawings')
+else if (new URLSearchParams(location.search).has('creations'))
+  archive('Creations')
 else if (new URLSearchParams(location.search).has('research'))
   archive('Research')
 else if (new URLSearchParams(location.search).has('opinions')) opinions()

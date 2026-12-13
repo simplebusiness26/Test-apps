@@ -1,3 +1,16 @@
+import { payment, account } from './commerce.mjs'
+import {
+  extract,
+  shelf,
+  privateStore,
+  assess,
+  readiness,
+  recordTurn,
+  beginHunt,
+  successor,
+  levels,
+  blocked,
+} from './generation.mjs'
 import { review } from './business.mjs'
 import { releaseSite } from './publishing.mjs'
 import { worldSearch } from './access.mjs'
@@ -99,7 +112,7 @@ async function save(tx, w, row) {
     'capacity',
   )
   if (((await tx.get('indexed1')) || 0) === w.seq - 1) {
-    await indexEvent(tx, record)
+    await indexEvent(privateStore(tx, w), record)
     await tx.put('indexed1', w.seq)
   }
   await tx.put({ life: w, [key(w.seq)]: record })
@@ -142,11 +155,19 @@ export class Vault {
         check(
           w.id === row.life &&
             w.seq === row.id &&
-            (!last || (w.id === last.id && w.born === last.born)),
+            (!last ||
+              (w.id === last.id && w.born === last.born) ||
+              (row.type === 'succession' &&
+                last.hunt?.id === last.id &&
+                row.death.id === last.id &&
+                row.at >= last.hunt.end &&
+                w.born === row.at &&
+                w.id !== last.id)),
           'identity',
         )
         if ((last?.seq || 0) >= w.seq) return json({ seq: last.seq })
         check((last?.seq || 0) + 1 === w.seq, 'gap')
+        if (row.type === 'succession') await tx.put('archive:' + last.id, last)
         await tx.put({ latest: w, [key(row.id)]: row })
         if (
           row.type === 'checkpoint' ||
@@ -211,6 +232,12 @@ export class Inhabitant {
     }
     if (row.type === 'checkpoint' || row.type === 'migration')
       await tx.put('checkpoint:' + (w.seq + 1), await tx.get('life'))
+    const worksNow = extract({ ...row, id: w.seq + 1 })
+    if (worksNow.length)
+      w.workTitles = [
+        ...(w.workTitles || []),
+        ...worksNow.map((x) => [x.id, x.kind, x.title]),
+      ].slice(-4)
     await save(tx, w, row)
   }
   async fetch(req) {
@@ -253,18 +280,29 @@ export class Inhabitant {
     const old = await db.get('life')
     if (!old) return reject(503)
     const w = migrate(old)
+    if (p === '/shelf')
+      return json(
+        await shelf(
+          db,
+          Number(url.searchParams.get('before')) || undefined,
+          Number(url.searchParams.get('ref')) || undefined,
+        ),
+      )
     if (p === '/exchange')
       return json({
         id: w.id,
         name: w.name,
         site: w.site,
         born: w.born,
+        lastDeath: w.scars?.at(-1),
+        hunt: w.hunt,
         messages: w.messages?.slice(-3),
         library: [
           ...(
             await db.list({ prefix: 'shared1:', reverse: true, limit: 3 })
           ).values(),
         ],
+        workTitles: w.workTitles,
         builds: w.builds?.slice(-3),
       })
     if (p === '/library') {
@@ -328,6 +366,23 @@ export class Inhabitant {
     }
     if (p === '/owner') {
       const b = await req.json()
+      if (b.op === 'archivedState')
+        return json(
+          (await db.get('archive:' + String(b.life).slice(0, 36))) || null,
+        )
+      if (
+        w.hunt &&
+        !(b.op === 'assessment' && b.mode === 'cancel') &&
+        ![
+          'works',
+          'verify',
+          'backup',
+          'status',
+          'notebook',
+          'archivedState',
+        ].includes(b.op)
+      )
+        return reject(409)
       if (b.op === 'providerStatus')
         return json({
           sample: this.env.METERED,
@@ -411,7 +466,10 @@ export class Inhabitant {
       }
       if (b.op === 'browserStats')
         return json(await browserPool(this.env, { op: 'stats' }))
-      if (b.op === 'notebook') return json(await notebook(db, b, key))
+      if (b.op === 'notebook')
+        return json(await notebook(privateStore(db, w), b, key))
+      if (b.op === 'index' && w.generation)
+        return json({ cursor: w.seq, complete: true })
       if (b.op === 'index')
         return db.transaction(async (tx) => {
           const cursor = (await tx.get('indexed1')) || 0
@@ -649,13 +707,17 @@ export class Inhabitant {
           world: publicView(w, now),
           modules,
           slot: this.slot,
+          assessment: w.assessment,
+          blocked: blocked(w),
+          ready: readiness(w),
+          levels,
           ventures: w.ventures || [],
           plan: w.intent,
           stats: w.totals,
           recovered: w.recovered,
           failedQueries: w.failedQueries,
           webAccess: await searchDesk(this.env, this.slot, 'state'),
-          study: await db.get('stats1'),
+          study: await privateStore(db, w).get('stats1'),
           mail: w.mail || [],
           libraries: w.libraries || [],
           interests: w.interests,
@@ -725,6 +787,14 @@ export class Inhabitant {
         })
       }
       if (w.lease) return reject(409)
+      let receipt
+      if (b.op === 'receipt') {
+        try {
+          receipt = await payment(b, w)
+        } catch {
+          return reject(409)
+        }
+      }
       const survey =
         b.op === 'compareBrowsers' || (b.op === 'single' && b.compare === true)
           ? (await browserPool(this.env, { op: 'stats' })).examples
@@ -735,7 +805,23 @@ export class Inhabitant {
           check(!current.lease && w.seq === current.seq, 'busy')
           const v = migrate(current)
           let row
-          if (b.op === 'reviewVenture') row = review(v, b)
+          if (receipt || b.op === 'cost') row = await account(tx, v, b, receipt)
+          else if (b.op === 'reward') {
+            check(
+              v.id === b.life &&
+                v.assessment?.rewardDue &&
+                ['greenhouse', 'cottage', 'lantern'].includes(b.module),
+              'permissions',
+            )
+            row = {
+              ...propose(v, { op: 'install', module: b.module }),
+              rewardFor: v.assessment.rewardDue,
+            }
+            delete v.assessment.rewardDue
+          } else if (b.op === 'assessment') {
+            check((await tx.get('copied')) === v.seq, 'replica')
+            row = assess(v, b, now)
+          } else if (b.op === 'reviewVenture') row = review(v, b)
           else if (b.op === 'publishSite')
             row = await releaseSite(tx, v, b, key)
           else if (b.op === 'compareBrowsers') {
@@ -819,14 +905,23 @@ export class Inhabitant {
           await this.commit(tx, v, {
             at: now,
             ...row,
-            public: row.module
-              ? {
-                  id: v.seq + 1,
-                  at: now,
-                  kind: row.type === 'disabled' ? 'disabled' : 'expansion',
-                  module: row.module,
-                }
-              : null,
+            public:
+              row.type === 'assessment'
+                ? {
+                    kind: 'assessment',
+                    id: v.seq + 1,
+                    at: now,
+                    level: v.assessment.level,
+                    mode: b.mode,
+                  }
+                : row.module
+                  ? {
+                      id: v.seq + 1,
+                      at: now,
+                      kind: row.type === 'disabled' ? 'disabled' : 'expansion',
+                      module: row.module,
+                    }
+                  : null,
           })
           return row
         })
@@ -852,10 +947,53 @@ export class Inhabitant {
     const webAccess = await searchDesk(env, this.slot, 'state').catch(() => ({
       enabled: false,
     }))
+    const currentLife = await db.get('life')
+    if (currentLife?.hunt) await this.sync()
     const job = await db.transaction(async (tx) => {
       const stored = await tx.get('life')
       if (!stored || stored.paused) return
       const w = migrate(stored)
+      if (w.hunt) {
+        if (now < w.hunt.end || (await tx.get('copied')) !== w.seq) {
+          await tx.setAlarm(Math.max(now + 5000, w.hunt.end))
+          return
+        }
+        const { next, death } = successor(w, now)
+        await tx.put('archive:' + w.id, w)
+        await tx.put('birthmark', { id: next.id, born: next.born })
+        await this.commit(tx, next, {
+          type: 'succession',
+          legacy: {
+            ventures: (w.ventures || []).map(
+              ({
+                product,
+                customers,
+                demand,
+                competitors,
+                milestones,
+                risks,
+                approved,
+              }) => ({
+                product,
+                customers,
+                demand,
+                competitors,
+                milestones,
+                risks,
+                approved,
+              }),
+            ),
+            balance: w.balance,
+            works: w.workTitles,
+            decisions: w.count,
+            errors: w.errors,
+          },
+          at: now,
+          death,
+          public: { kind: 'extinction', death, id: w.seq + 1, at: now },
+        })
+        return
+      }
       if (stored.schema !== schema) {
         w.due = now + 3000
         await this.commit(tx, w, {
@@ -905,7 +1043,7 @@ export class Inhabitant {
           ...w,
           peer,
           webAccess,
-          studies: await retrieve(tx, w),
+          studies: await retrieve(privateStore(tx, w), w),
         },
         now,
       )
@@ -997,6 +1135,24 @@ export class Inhabitant {
         {
           ...job.w,
           peer,
+          catalogue: async (slot, before, ref) => {
+            check(
+              [1, 2].includes(slot) &&
+                [before, ref].every(
+                  (v) => v == null || (Number.isSafeInteger(v) && v > 0),
+                ),
+              'range',
+            )
+            if (slot === this.slot) return shelf(db, before, ref)
+            return other
+              .fetch(
+                'https://internal/shelf?before=' +
+                  (before || 0) +
+                  '&ref=' +
+                  (ref || 0),
+              )
+              .then((r) => r.json())
+          },
           searchPublic: (fields) => searchDesk(env, this.slot, 'read', fields),
           readDocument: (url, offset) => readPDF(url, env.AI, offset),
           renderPage: (engine, url) =>
@@ -1014,7 +1170,7 @@ export class Inhabitant {
           fetchShared: (id) =>
             other.fetch('https://internal/fork?id=' + id).then((r) => r.json()),
         },
-        db,
+        privateStore(db, job.w),
       )
     } catch (e) {
       issue = fault(e)
@@ -1049,6 +1205,7 @@ export class Inhabitant {
       if (decision) {
         const next = structuredClone(w)
         try {
+          recordTurn(next, decision, at)
           published = enact(next, decision, at)
           w = next
         } catch (e) {
@@ -1099,6 +1256,13 @@ export class Inhabitant {
         delete w.single
         w.paused = true
       }
+      if (
+        published &&
+        w.assessment?.auto &&
+        readiness(w) &&
+        (await tx.get('copied')) === w.seq
+      )
+        beginHunt(w, at)
       w.audit = [...w.audit.slice(-11), audit]
       await this.commit(tx, w, {
         type: published ? 'decision' : 'failure',
@@ -1186,6 +1350,9 @@ export default {
         if (r.ok) {
           const other = await r.json()
           a.other = {
+            hunt: other.hunt,
+            scars: other.scars,
+            generation: other.generation,
             name: other.name,
             requests: other.requests,
             browserOpinion: other.browserOpinion,
