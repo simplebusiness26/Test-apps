@@ -203,7 +203,7 @@ export function decode(body) {
 }
 export function fault(e) {
   const m = String(e.message || '')
-  if (/^search_(decryption|timeout|transport|http_\d{3})$/.test(m)) return m
+  if (/^search_(decryption|timeout|redirect|dns|network|connection|blocked|invocation|subrequest|tls|internal|resolve|header|fetch|transport|http_\d{3})$/.test(m)) return m
   if (/5035/.test(m)) return 'model_unavailable'
   if (/quota|neuron|3036|billing|daily limit/i.test(m)) return 'quota'
   if (/5028|deprecated/i.test(m)) return 'model_unavailable'

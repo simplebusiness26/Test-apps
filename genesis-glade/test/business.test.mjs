@@ -77,3 +77,19 @@ test('one verified quota recheck preserves spend and cannot be repeated after an
   s.external = 10000
   assert.equal(ledger(s, b, now).allowed, false)
 })
+test('quota backoff blocks both slots, keeps actual spend and reopens under existing limits', () => {
+  const now = Date.UTC(2026, 11, 13, 1)
+  const ticket = {
+    slot: 1,
+    day: '2026-12-13',
+    op: 'reserve',
+    prior: 0,
+    hold: 180,
+    call: 1,
+  }
+  const { s } = ledger(null, ticket, now)
+  ledger(s, { ...ticket, op: 'settle', cost: 180, quota: true }, now)
+  assert.equal(s.total, 180)
+  assert.equal(ledger(s, { ...ticket, slot: 2 }, now + 1800000).allowed, false)
+  assert.equal(ledger(s, { ...ticket, slot: 2 }, now + 3600001).allowed, true)
+})

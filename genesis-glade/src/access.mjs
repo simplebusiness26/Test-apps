@@ -163,7 +163,7 @@ export async function webSearch(db, id, hash, query, send = fetch, slot = 1) {
   }
   const res = await send('https://api.tavily.com/search', {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(22000),
     headers: {
       Authorization: 'Bearer ' + token,
@@ -180,9 +180,23 @@ export async function webSearch(db, id, hash, query, send = fetch, slot = 1) {
       include_images: false,
     }),
   }).catch((e) => {
-    throw Error(
-      e.name === 'TimeoutError' ? 'search_timeout' : 'search_transport',
-    )
+    const msg = String(e.message)
+    const category = [
+      'timeout',
+      'redirect',
+      'dns',
+      'network',
+      'connection',
+      'blocked',
+      'invocation',
+      'subrequest',
+      'tls',
+      'internal',
+      'resolve',
+      'header',
+      'fetch',
+    ].find((x) => msg.toLowerCase().includes(x))
+    throw Error('search_' + (category || 'transport'))
   })
   if (!res.ok) throw Error('search_http_' + res.status)
   check(res.body, 'source_unavailable')

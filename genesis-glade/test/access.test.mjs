@@ -17,7 +17,7 @@ test('scoped basic search, no token return, revocation, retained usage and isola
     q = 'painting',
     send = async (url, init) => {
       assert.equal(url, 'https://api.tavily.com/search')
-      assert.equal(init.redirect, 'error')
+      assert.equal(init.redirect, 'manual')
       assert.equal(init.headers.Authorization, 'Bearer ' + token)
       assert.equal(JSON.parse(init.body).search_depth, 'basic')
       return Response.json({

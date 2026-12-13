@@ -30,6 +30,7 @@ export function ledger(old, b, now) {
     if (s.external + s.used[0] + s.used[1] >= 9000) return { allowed: false, s }
   }
   if (b.op === 'reserve') {
+    if (s.providerUntil > now) return { allowed: false, s }
     check(Number.isFinite(b.hold) && b.hold > 0 && !s.pending[id], 'duplicate')
     for (const [key, p] of Object.entries(s.pending))
       if (p.i === i && p.call < b.call) {
@@ -48,7 +49,13 @@ export function ledger(old, b, now) {
     check(s.pending[id] && b.cost >= 0 && Number.isFinite(b.cost), 'missing')
     delete s.pending[id]
     s.used[i] += b.cost
-    if (b.quota) s.external = 10000
+    if (b.quota) {
+      s.strikes = Math.min(4, (s.strikes || 0) + 1)
+      s.providerUntil = now + 3600000 * 2 ** (s.strikes - 1)
+    } else if (s.providerUntil <= now) {
+      s.providerUntil = 0
+      s.strikes = 0
+    }
   }
   s.total =
     s.used[0] +

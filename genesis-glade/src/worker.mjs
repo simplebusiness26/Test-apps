@@ -337,7 +337,7 @@ export class Inhabitant {
       if (b.op === 'verifySearch') {
         try {
           const r = await searchDesk(this.env, this.slot, 'read', {
-            topic: 'Office for National Statistics UK business counts',
+            topic: 'UK business demographics ONS',
             reason: 'Verify owner search integration',
             gap: 'Can the service retrieve public business statistics?',
           })
@@ -373,7 +373,10 @@ export class Inhabitant {
             'busy',
           )
           current.retryVersion = env.REV
-          current.due = Math.max(now + 2000 * this.slot, current.restUntil || 0)
+          current.due = Math.max(
+            now + 3600000 + 30000 * this.slot,
+            current.restUntil || 0,
+          )
           await tx.put('life', current)
           await tx.setAlarm(current.due)
           return json({ due: current.due })
@@ -944,7 +947,10 @@ export class Inhabitant {
             return
           }
           w.issue = 'daily_reserve'
-          w.due = reset(now)
+          w.due =
+            permit.s.providerUntil > now
+              ? Math.min(reset(now), permit.s.providerUntil + this.slot * 30000)
+              : reset(now)
           await tx.put('life', w)
           await tx.setAlarm(w.due)
         })
@@ -1078,14 +1084,16 @@ export class Inhabitant {
             { ...queryInfo, error: err, id: audit.id },
           ]
         w.due =
-          err === 'quota' || b.used + job.hold > b.cap
-            ? reset(at)
-            : at +
-              Math.min(
-                1800000,
-                30000 * 2 ** Math.min(w.errors, 6),
-                w.calls < 10 ? 90000 : 1800000,
-              )
+          err === 'quota'
+            ? Math.min(reset(at), at + 3600000)
+            : b.used + job.hold > b.cap
+              ? reset(at)
+              : at +
+                Math.min(
+                  1800000,
+                  30000 * 2 ** Math.min(w.errors, 6),
+                  w.calls < 10 ? 90000 : 1800000,
+                )
       }
       if (w.single) {
         delete w.single
