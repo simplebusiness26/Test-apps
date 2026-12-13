@@ -128,9 +128,9 @@ test('isolated workerd death, successor, original archive and replica', async (t
    const b=await req.clone().json()
    if(b.op==='fixture'){
      const w=await db.get('life')
-     w.paused=false
-     w.issue=null
-     w.assessment={level:3,turns:8,active:100,period:90}
+     w.paused=b.manual===true
+     w.issue=b.manual?'quota':null
+     if(!b.manual)w.assessment={level:3,turns:8,active:100,period:90}
      w.name='Fixture'
      await db.put('life',w)
      return Response.json(true)
@@ -197,6 +197,53 @@ test('isolated workerd death, successor, original archive and replica', async (t
     assert.equal(r.status, 200, b.op)
     return r.json()
   }
+  const east = async (b) => {
+    const r = await call(b, 2)
+    assert.equal(r.status, 200, b.op)
+    return r.json()
+  }
+  await east({ op: 'fixture', manual: true })
+  const initial = (await east({ op: 'status' })).world
+  const payload = {
+    op: 'assessment',
+    mode: 'manual',
+    seq: initial.seq,
+    life: initial.id,
+    confirmed: true,
+    confirmName: initial.name,
+  }
+  assert.equal((await call(payload, 1)).status, 409)
+  assert.equal(
+    (await call({ ...payload, confirmName: 'incorrect' }, 2)).status,
+    409,
+  )
+  assert.equal((await call({ ...payload, confirmed: false }, 2)).status, 409)
+  assert.equal(
+    (
+      await mf.dispatchFetch('https://local/api/creator?resident=2', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+    ).status,
+    404,
+  )
+  await east(payload)
+  const started = await east({ op: 'status' })
+  assert(started.world.hunt.manual && started.alarm)
+  assert.equal((await call(payload, 2)).status, 409)
+  await east({ ...payload, seq: started.world.seq, mode: 'cancel' })
+  const cancelled = await east({ op: 'status' })
+  assert(!cancelled.world.hunt && cancelled.world.paused && !cancelled.alarm)
+  assert.equal((await call(payload, 2)).status, 409)
+  await east({ ...payload, seq: cancelled.world.seq })
+  await east({ op: 'advance' })
+  const eastData = await east({ op: 'backup' })
+  assert.notEqual(verify(eastData).id, initial.id)
+  assert(eastData.state.scars[0].manual)
+  assert.equal(
+    (await east({ op: 'archivedState', life: initial.id })).id,
+    initial.id,
+  )
   await owner({ op: 'fixture' })
   const a = await owner({ op: 'verify' })
   await owner({

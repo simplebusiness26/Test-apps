@@ -438,15 +438,101 @@ export function creator({
       }
       business.append(box)
     }
-    business.append(
-      node('p', 'The Maw · ' + (w.hunt ? 'Hunting' : s.levels[w.danger || 0])),
+    const a = s.assessment
+    const maw = node('section', null, 'details')
+    note.after(maw)
+    maw.append(
+      node('small', 'The Maw · ' + (w.name || 'Unnamed')),
       button(
         'Preview chase and attack',
         () => location.assign('/?preview=maw&resident=' + slot),
         'subtle',
       ),
     )
-    const a = s.assessment
+    const auto = node('details', null, 'options')
+    auto.append(
+      node('summary', 'Automatic extinction · ' + (a?.auto ? 'Armed' : 'Off')),
+      node(
+        'p',
+        !active
+          ? 'Requires three complete proposals and approval of one business with its resources.'
+          : !a
+            ? 'Begin an assessment under Business plans.'
+            : s.blocked
+              ? 'On hold during a blocker.'
+              : 'Current stage · ' + s.levels[a.level],
+      ),
+      node(
+        'p',
+        'Automatic enforcement is optional at the critical warning. It requires a further review period without progress ending in six consecutive walks.',
+      ),
+      button(
+        'View business plans',
+        () => {
+          business.open = true
+          business.scrollIntoView({ block: 'start' })
+        },
+        'subtle',
+      ),
+    )
+    maw.append(auto)
+    const manual = node('details', null, 'options')
+    manual.append(node('summary', 'Manual extinction'))
+    maw.append(manual)
+    if (!w.name || w.hunt)
+      manual.append(
+        node(
+          'p',
+          w.hunt
+            ? 'Hunt already scheduled.'
+            : 'Available once the inhabitant has a name.',
+        ),
+      )
+    else {
+      const input = node('input'),
+        label = node('label', 'Type ' + w.name + ' exactly to confirm.')
+      input.autocomplete = 'off'
+      input.spellcheck = false
+      input.autocapitalize = 'none'
+      input.placeholder = w.name
+      label.append(input)
+      const fire = button('Release the Maw on ' + w.name, () => {
+        if (input.value !== w.name || busy) return
+        fire.disabled = true
+        act(
+          'assessment',
+          {
+            life: w.id,
+            seq: w.seq,
+            mode: 'manual',
+            confirmed: true,
+            confirmName: input.value,
+          },
+          'Hunt scheduled. Watch live or cancel before the chase starts.',
+        ).finally(() => {
+          input.value = ''
+          fire.disabled = true
+        })
+      })
+      fire.disabled = true
+      fire.style.background = '#792a20'
+      fire.style.color = '#fff'
+      fire.style.opacity = '0.45'
+      input.oninput = () => {
+        fire.disabled = input.value !== w.name
+        fire.style.opacity = fire.disabled ? '0.45' : '1'
+      }
+      manual.append(
+        node(
+          'p',
+          'This bypasses commercial reviews and quota holds. After a 45-second countdown the Maw will kill ' +
+            w.name +
+            '. Their history and work stay archived. A new inhabitant takes their place.',
+        ),
+        label,
+        fire,
+      )
+    }
     business.append(
       node(
         'p',
@@ -466,23 +552,41 @@ export function creator({
           'Assessment starts after approval of a business and its resources.',
         ),
       )
-    if (w.hunt)
-      business.append(
-        button('Cancel before the chase starts', () =>
-          act(
-            'assessment',
-            {
-              life: w.id,
-              seq: w.seq,
-              mode: 'cancel',
-              note: 'Creator intervened before the chase. Assessment on hold.',
-            },
-            'Hunt cancelled.',
-          ),
+    if (w.hunt) {
+      const time = node('p')
+      const stop = button('Cancel before the chase starts', () =>
+        act(
+          'assessment',
+          {
+            life: w.id,
+            seq: w.seq,
+            mode: 'cancel',
+            note: 'Creator intervened before the chase. Assessment on hold.',
+          },
+          'Hunt cancelled.',
         ),
-        button('Watch the hunt', () => location.assign('/?resident=' + slot)),
       )
-    else if (active) {
+      const offset = w.serverTime - Date.now()
+      function tick() {
+        if (!time.isConnected) return
+        const now = Date.now() + offset,
+          left = Math.ceil((w.hunt.start - now) / 1000)
+        stop.hidden = left <= 0
+        time.textContent =
+          left > 0
+            ? 'Chase starts in ' + left + ' seconds'
+            : now < w.hunt.end
+              ? 'Hunt underway'
+              : 'Hunt ended. Refresh to check succession.'
+        if (now < w.hunt.end) setTimeout(tick, 500)
+      }
+      maw.prepend(
+        time,
+        button('Watch the hunt', () => location.assign('/?resident=' + slot)),
+        stop,
+      )
+      tick()
+    } else if (active) {
       const note = node('textarea')
       note.placeholder = 'Evidence, blocker or milestone and what must change'
       const hours = node('input')

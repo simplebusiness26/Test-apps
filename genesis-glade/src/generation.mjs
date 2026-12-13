@@ -116,6 +116,26 @@ export function assess(w, b, now) {
       (!w.hunt || (b.mode === 'cancel' && now < w.hunt.start)),
     'stale',
   )
+  if (b.mode === 'manual') {
+    check(
+      !w.lease && !!w.name && b.confirmed === true && b.confirmName === w.name,
+      'permissions',
+    )
+    w.beforeHuntDue = w.due
+    beginHunt(w, now, true)
+    return {
+      type: 'owner_hunt',
+      mode: 'manual',
+      start: w.hunt.start,
+      end: w.hunt.end,
+    }
+  }
+  if (b.mode === 'cancel' && w.hunt?.manual) {
+    w.due = w.beforeHuntDue
+    delete w.beforeHuntDue
+    delete w.hunt
+    return { type: 'owner_hunt', mode: 'cancel' }
+  }
   const note = str(b.note, 300)
   check(note.length >= 12, 'missing_text')
   let a = w.assessment
@@ -232,7 +252,7 @@ export function recordTurn(w, d, now) {
   }
   a.last = now
 }
-export function beginHunt(w, now) {
+export function beginHunt(w, now, manual = false) {
   w.hunt = {
     id: w.id,
     slot: w.slot,
@@ -241,7 +261,8 @@ export function beginHunt(w, now) {
     start: now + 45000,
     end: now + 64000,
     site: w.site,
-    review: w.assessment.review,
+    manual,
+    review: manual ? undefined : w.assessment.review,
   }
   w.due = w.hunt.end
 }

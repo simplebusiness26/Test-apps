@@ -117,7 +117,7 @@ async function save(tx, w, row) {
     await tx.put('indexed1', w.seq)
   }
   await tx.put({ life: w, [key(w.seq)]: record })
-  if (!w.paused) await tx.setAlarm(w.due)
+  if (w.hunt || !w.paused) await tx.setAlarm(w.due)
   else await tx.deleteAlarm()
 }
 // Append-only second namespace. No public route to the replica. Older snapshots
@@ -855,8 +855,9 @@ export class Inhabitant {
             }
             delete v.assessment.rewardDue
           } else if (b.op === 'assessment') {
-            check((await tx.get('copied')) === v.seq, 'replica')
-            row = assess(v, b, now)
+            if (b.mode !== 'cancel')
+              check((await tx.get('copied')) === v.seq, 'replica')
+            row = assess(v, b, Date.now())
           } else if (b.op === 'reviewVenture') row = review(v, b)
           else if (b.op === 'publishSite')
             row = await releaseSite(tx, v, b, key)
@@ -942,22 +943,25 @@ export class Inhabitant {
             at: now,
             ...row,
             public:
-              row.type === 'assessment'
-                ? {
-                    kind: 'assessment',
-                    id: v.seq + 1,
-                    at: now,
-                    level: v.assessment.level,
-                    mode: b.mode,
-                  }
-                : row.module
+              row.type === 'owner_hunt'
+                ? { kind: 'owner_hunt', mode: row.mode, id: v.seq + 1, at: now }
+                : row.type === 'assessment'
                   ? {
+                      kind: 'assessment',
                       id: v.seq + 1,
                       at: now,
-                      kind: row.type === 'disabled' ? 'disabled' : 'expansion',
-                      module: row.module,
+                      level: v.assessment.level,
+                      mode: b.mode,
                     }
-                  : null,
+                  : row.module
+                    ? {
+                        id: v.seq + 1,
+                        at: now,
+                        kind:
+                          row.type === 'disabled' ? 'disabled' : 'expansion',
+                        module: row.module,
+                      }
+                    : null,
           })
           return row
         })
@@ -987,7 +991,7 @@ export class Inhabitant {
     if (currentLife?.hunt) await this.sync()
     const job = await db.transaction(async (tx) => {
       const stored = await tx.get('life')
-      if (!stored || stored.paused) return
+      if (!stored || (stored.paused && !stored.hunt)) return
       const w = migrate(stored)
       if (w.hunt) {
         if (now < w.hunt.end || (await tx.get('copied')) !== w.seq) {

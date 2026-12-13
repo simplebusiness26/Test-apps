@@ -426,9 +426,21 @@ function card(e, tab) {
           'Generation ' +
             (e.death.generation + 1) +
             ' · ' +
-            where(e.death.site),
+            where(e.death.site) +
+            (e.death.manual ? ' · Creator override' : ' · Commercial review'),
         ),
       )
+    if (e.kind === 'owner_hunt') {
+      a.append(
+        node(
+          'h3',
+          e.mode === 'manual'
+            ? 'The creator released the Maw'
+            : 'The creator cancelled the hunt',
+        ),
+      )
+      return a
+    }
     if (e.kind === 'assessment')
       a.append(
         node(
