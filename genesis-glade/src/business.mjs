@@ -40,14 +40,18 @@ export async function draft(raw, w, db, key) {
   const plan = { ...previous, slot, revision: w.seq + 1 }
   for (const k of fields) if (str(raw[k])) plan[k] = str(raw[k], 220)
   if (Array.isArray(raw.sources)) {
-    plan.sources = []
+    plan.sources = [...(previous?.sources || [])]
     for (const ref of [...new Set(raw.sources)].slice(0, 4)) {
       if (!Number.isSafeInteger(ref) || ref < 1 || ref > w.seq) continue
       const event = await db.get(key(ref))
       const a = event?.decision?.articles?.find(
         (a) => a.excerpt && a.url?.startsWith('https://'),
       )
-      if (event?.life === w.id && a)
+      if (
+        event?.life === w.id &&
+        a &&
+        !plan.sources.some((x) => x.url === a.url)
+      )
         plan.sources.push({
           ref,
           title: str(a.title, 110),
@@ -56,6 +60,8 @@ export async function draft(raw, w, db, key) {
         })
     }
   }
+  if (plan.sources) plan.sources = plan.sources.slice(-4)
+  if (previous?.feedback) plan.addressed = previous.feedback
   plan.missing = fields.filter((k) => !plan[k])
   if (new Set(plan.sources?.map((a) => a.url)).size < 2)
     plan.missing.push('sources')

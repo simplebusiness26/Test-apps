@@ -295,6 +295,7 @@ export class Inhabitant {
         name: w.name,
         site: w.site,
         born: w.born,
+        offers: w.ventures?.map((p) => p.product),
         lastDeath: w.scars?.at(-1),
         hunt: w.hunt,
         messages: w.messages?.slice(-3),
@@ -1174,6 +1175,7 @@ export class Inhabitant {
         decoded,
         {
           ...job.w,
+          workstation: !!env.PAIR,
           peer,
           catalogue: async (slot, before, ref) => {
             check(

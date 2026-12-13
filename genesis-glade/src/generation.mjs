@@ -283,6 +283,7 @@ export function successor(w, now) {
   }
   Object.assign(next, {
     slot: w.slot,
+    site: 'lab',
     workTitles: w.workTitles,
     seq: w.seq,
     calls: w.calls,

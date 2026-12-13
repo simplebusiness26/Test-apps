@@ -59,7 +59,7 @@ const desc = {
   lookup: 'Reviewing research',
   develop: 'Developing software',
   message: 'Sending a message',
-  plan: 'Planning',
+  plan: 'Business planning',
   reflect: 'Reflecting',
   visit: 'Reading online',
   search: 'Searching',
@@ -796,7 +796,12 @@ async function archive(tab, ref) {
       ),
       node(
         'p',
-        (world.operating ? 'Approved business' : 'Proposal stage') +
+        (world.operating
+          ? 'Approved business'
+          : (world.draftCount || 0) +
+            ' of 3 proposals started · ' +
+            (world.readyCount || 0) +
+            ' ready for review') +
           ' · ' +
           Math.ceil(world.budget.used) +
           ' neurons today',

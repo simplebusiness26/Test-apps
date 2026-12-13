@@ -95,6 +95,8 @@ export function publicView(w, at) {
         reason: r.publicAsk.reason,
       })),
     balance: w.balance,
+    draftCount: w.ventures?.length || 0,
+    readyCount: w.ventures?.filter((x) => !x.missing.length).length || 0,
     operating: w.ventures?.some((x) => x.approved) || false,
     generation: w.generation || 0,
     scars: w.scars,
@@ -332,6 +334,17 @@ export function enact(w, d, now) {
       result: result || d.pageError || 'saved',
     },
   ]
+  if (d.businessSlot && d.articles?.length) {
+    const list = (w.marketEvidence ??= {})
+    list[d.businessSlot] = [
+      ...(list[d.businessSlot] || []).slice(-3),
+      {
+        id,
+        title: d.articles[0].title?.slice(0, 100),
+        excerpt: d.articles[0].excerpt?.slice(0, 200),
+      },
+    ]
+  }
   if (d.proposal)
     w.ventures = [
       ...(w.ventures || []).filter((x) => x.slot !== d.proposal.slot),

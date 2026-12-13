@@ -382,7 +382,9 @@ export function creator({
         'p',
         active
           ? 'Approved · ' + active.product
-          : complete +
+          : plans.length +
+              ' of 3 started · ' +
+              complete +
               ' of 3 ready for review. Each plan needs two saved sources and a resource list.',
       ),
     )

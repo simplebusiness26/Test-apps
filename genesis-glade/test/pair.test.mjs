@@ -156,14 +156,23 @@ test('private self selection, explicit review, independent goals and voluntary r
     name: 'OtherResident',
     messages: [{ id: 1, content: 'Keep this private' }],
   }
-  assert(!prompt(w, 40).messages[0].content.includes('OtherResident'))
+  assert(prompt(w, 40).messages[0].content.includes('OtherResident'))
+  assert(!prompt(w, 40).messages[0].content.includes('Keep this private'))
+  w.workstation = true
   w.name = 'OtherResident'
   w.goal = 'same'
   w.identity = 'testing'
   assert.match(prompt(w, 50).messages[0].content, /Independent identity review/)
   const d = await perform(
     {
-      action: 'message',
+      action: 'plan',
+      name: 'Vesper',
+      identity: 'Founder',
+      proposal: {
+        product: 'Fixture',
+        customers: 'Test buyers',
+        pricing: 'Trial',
+      },
       content: 'Own response',
       replyTo: 1,
       goal: 'different',
@@ -175,7 +184,14 @@ test('private self selection, explicit review, independent goals and voluntary r
   )
   const p = enact(w, d, 60)
   assert(w.reviewedIdentity)
-  assert.equal(w.name, 'OtherResident')
+  assert.equal(w.name, 'Vesper')
+  assert.equal(w.ventures.length, 1)
+  const reply = await perform(
+    { action: 'message', content: 'Own response', replyTo: 1, memory: 'reply' },
+    { ...w, workstation: false },
+    {},
+  )
+  enact(w, reply, 70)
   assert.equal(w.answered, 1)
   assert(!JSON.stringify(p).includes('Own response'))
   assert.equal(w.interests[0].topic, 'history')

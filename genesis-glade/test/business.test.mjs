@@ -93,3 +93,48 @@ test('quota backoff blocks both slots, keeps actual spend and reopens under exis
   assert.equal(ledger(s, { ...ticket, slot: 2 }, now + 1800000).allowed, false)
   assert.equal(ledger(s, { ...ticket, slot: 2 }, now + 3600001).allowed, true)
 })
+import { prompt } from '../src/brain.mjs'
+test('paired commercial boot, distinct names, no unscoped activity or invented evidence', async () => {
+  const w = {
+    ...birth(10, 5000),
+    workstation: true,
+    peer: { name: 'Other', born: 1 },
+    slot: 1,
+    scars: [{ name: 'Prior' }],
+  }
+  const raw = {
+    action: 'plan',
+    name: 'Fresh',
+    identity: 'Founder',
+    goal: 'Sell to shops',
+    memory: 'Review',
+    proposal: { product: 'Invoices', customers: 'Shops', pricing: '£5' },
+  }
+  const boot = prompt(w, 10).messages[0].content
+  assert(boot.includes('revenue') && !boot.includes('Sunflower'))
+  for (const name of ['Other', 'Othér', 'PRIOR'])
+    await assert.rejects(perform({ ...raw, name }, w, new Map()), /name/)
+  await assert.rejects(perform({ ...raw, action: 'walk' }, w, new Map()))
+  for (const product of ['Invoices', 'Templates', 'Budgets']) {
+    const d = await perform(
+      { ...raw, proposal: { ...raw.proposal, product } },
+      w,
+      new Map(),
+    )
+    enact(w, d, 20)
+    w.seq++
+    assert.equal(w.site, 'lab')
+    assert(d.proposal.missing.includes('sources'))
+  }
+  assert.equal(w.ventures.length, 3)
+  assert(prompt(w, 20).messages[0].content.includes('Complete proposal'))
+  await assert.rejects(
+    perform({ action: 'search', topic: 'garden' }, w, new Map()),
+    /buyer_purpose/,
+  )
+  await assert.rejects(
+    perform({ action: 'observe' }, w, new Map()),
+    /commercial_scope/,
+  )
+  assert.equal(publicView(w, 30).readyCount, 0)
+})
