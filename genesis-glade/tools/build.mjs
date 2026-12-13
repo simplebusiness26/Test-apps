@@ -23,6 +23,19 @@ if (existsSync('public/main.mjs')) {
         '-latin-wght-normal.woff2',
     ).toString('base64')
   const files = {
+    '/office': [
+      readFileSync('public/hq.html', 'utf8'),
+      'text/html; charset=utf-8',
+    ],
+    '/hq.js': [
+      (await build({ ...base, entryPoints: ['public/hq.mjs'], write: false }))
+        .outputFiles[0].text,
+      'text/javascript',
+    ],
+    '/hq.css': [
+      readFileSync('public/hq.css', 'utf8').replace('DMSANS', font('dm-sans')),
+      'text/css',
+    ],
     '/glade.js': [outputFiles[0].text, 'text/javascript'],
     '/glade.css': [
       readFileSync('public/style.css', 'utf8')

@@ -322,21 +322,16 @@ export function viewer(canvas, inspect) {
       walking = progress < 1
     let x = x0 + (x1 - x0) * progress,
       z = z0 + (z1 - z0) * progress
-    let y =
-      z < -3.55
-        ? 0.043
-        : z > 3.18 && Math.abs(x - 4) < 0.91
-          ? 0.219
-          : z > 3.4 && ((x - 5.26) / 3.7) ** 2 + ((z - 5.89) / 2.52) ** 2 < 1
-            ? 0.096
-            : x < -6.5 && z < 2.73
-              ? 0.076
-              : 0.021
+    let y = 0.026
     const action = walking
       ? act.kind === 'run'
         ? 'run'
         : 'walk'
-      : ['run', 'walk'].includes(act.kind)
+      : state.issue ||
+          state.wait ||
+          state.paused ||
+          now > act.start + act.travel + 30000 ||
+          ['run', 'walk'].includes(act.kind)
         ? 'observe'
         : act.kind
     if (companion && state.other) {
@@ -359,7 +354,10 @@ export function viewer(canvas, inspect) {
           ? a.kind === 'run'
             ? 'run'
             : 'walk'
-          : ['walk', 'run'].includes(a.kind)
+          : b.issue ||
+              b.paused ||
+              now > a.start + a.travel + 30000 ||
+              ['walk', 'run'].includes(a.kind)
             ? 'observe'
             : a.kind,
       )

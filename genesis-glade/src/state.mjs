@@ -1,3 +1,4 @@
+import { missing } from './business.mjs'
 import { learn } from './executive.mjs'
 import { day, model, key } from './brain.mjs'
 import { check, install, works, str } from './tools.mjs'
@@ -33,6 +34,7 @@ export function birth(now, cap) {
 }
 export function migrate(original) {
   const w = structuredClone(original)
+  for (const p of w.ventures || []) if (!p.approved) p.missing = missing(p)
   check(
     w.id && Number.isFinite(w.born) && Number.isSafeInteger(w.seq),
     'bad_state',
@@ -95,6 +97,7 @@ export function publicView(w, at) {
         reason: r.publicAsk.reason,
       })),
     balance: w.balance,
+    wait: w.wait,
     draftCount: w.ventures?.length || 0,
     readyCount: w.ventures?.filter((x) => !x.missing.length).length || 0,
     operating: w.ventures?.some((x) => x.approved) || false,

@@ -85,6 +85,7 @@ export function privateStore(db, w) {
 }
 export function blocked(w) {
   return !!(
+    w.wait ||
     w.issue ||
     w.paused ||
     w.requests.some(

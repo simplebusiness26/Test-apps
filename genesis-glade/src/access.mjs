@@ -82,6 +82,14 @@ export async function worldSearch(db, hash, b, send = fetch) {
     b.op === 'read' && typeof b.topic === 'string' && b.topic.length <= 72,
     'topic_only',
   )
+  check(
+    !/[@:/]|\d{7}|tvly-|password|secret|token|bearer/i.test(b.topic),
+    'topic_only',
+  )
+  b.topic = b.topic
+    .replace(/['’&.,()?!+]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   const sig = signature(b.topic)
   check(sig, 'topic_only')
   const name = 'source:' + sig

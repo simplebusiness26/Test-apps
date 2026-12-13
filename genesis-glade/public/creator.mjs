@@ -357,7 +357,10 @@ export function creator({
     const optional = node('details', null, 'options')
     optional.append(node('summary', 'Add something for ' + founderLabel))
     const profile = node('details', null, 'options')
-    profile.append(node('summary', founderLabel + ' · activity and budget'), info)
+    profile.append(
+      node('summary', founderLabel + ' · activity and budget'),
+      info,
+    )
     let busy = false
     const act = async (op, args, msg) => {
       if (busy) return
@@ -408,7 +411,19 @@ export function creator({
         )
       if (p.missing.length)
         box.append(node('p', 'Missing · ' + p.missing.join(', ')))
-      if (!active) {
+      if (!p.approved) {
+        const grants = ['production', 'reply'].map((k, i) => {
+          const label = node(
+            'label',
+            i ? ' Allow private support drafts' : ' Allow production drafts',
+          )
+          const input = node('input')
+          input.type = 'checkbox'
+          input.value = k
+          label.prepend(input)
+          box.append(label)
+          return input
+        })
         const note = node('textarea')
         note.placeholder = 'Feedback or resources verified'
         const send = (approve) => {
@@ -431,6 +446,7 @@ export function creator({
               approve,
               ready: approve,
               evidenceReviewed: approve,
+              scope: grants.filter((x) => x.checked).map((x) => x.value),
             },
             'Review saved.',
           )
@@ -439,7 +455,12 @@ export function creator({
           note,
           button('Request revision', () => send(false), 'subtle'),
         )
-        if (complete === 3)
+        if (
+          !p.missing.length &&
+          [1, 2, 3].every((i) =>
+            plans.some((x) => x.slot === i && !x.missing.length),
+          )
+        )
           box.append(button('Approve plan and resources', () => send(true)))
       }
       business.append(box)
@@ -450,7 +471,10 @@ export function creator({
     maw.append(
       node(
         'small',
-        'The Maw · ' + founderLabel + ' · Generation ' + (1 + (w.generation || 0)),
+        'The Maw · ' +
+          founderLabel +
+          ' · Generation ' +
+          (1 + (w.generation || 0)),
       ),
       button(
         'Preview chase and attack',
@@ -611,7 +635,7 @@ export function creator({
           prompt(
             'This will permanently kill ' +
               w.name +
-              ' in Glade. Enter the name to confirm.',
+              ' in MyMainframe. Enter the name to confirm.',
           ) !== w.name
         )
           return
@@ -725,7 +749,9 @@ export function creator({
       )
     if (active && !w.hunt) {
       if (a?.rewardDue)
-        for (const module of ['greenhouse', 'cottage', 'lantern'])
+        for (const module of ['calculator', 'blueprint', 'synth'].filter(
+          (x) => !w.tools.includes(x),
+        ))
           business.append(
             button('Award ' + module, () =>
               act(
@@ -782,12 +808,6 @@ export function creator({
     body.append(business)
     function picker(parent, request) {
       const help = {
-        cottage:
-          'Places a small cottage on a free plot in the shared world. It is an outdoor landmark the resident can visit. It has no furnished interior.',
-        greenhouse:
-          'Adds a greenhouse building as a visitable landmark. It does not grow crops.',
-        windmill: 'Places a windmill on a free plot as a landmark.',
-        plot: 'Expands the available land for future buildings.',
         calculator: 'Enables a calculator for numeric expressions.',
         notebook:
           'Lets the resident write a diary page or create something during another activity.',
@@ -1046,7 +1066,9 @@ export function creator({
                 node('p', data.result.checks + ' reported checks'),
                 button('Allow sandbox import', () => {
                   if (
-                    confirm('Allow ' + founderLabel + ' to reuse this exact lib.js?')
+                    confirm(
+                      'Allow ' + founderLabel + ' to reuse this exact lib.js?',
+                    )
                   )
                     act(
                       'approveLibrary',
@@ -1196,7 +1218,10 @@ export function creator({
     letters.append(
       msg,
       button('Send privately', () => {
-        if (msg.value.trim() && confirm('Send this letter to ' + founderLabel + '?'))
+        if (
+          msg.value.trim() &&
+          confirm('Send this letter to ' + founderLabel + '?')
+        )
           act('reply', { text: msg.value }, 'Saved for their next decision.')
       }),
     )

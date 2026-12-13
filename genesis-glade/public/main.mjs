@@ -82,7 +82,8 @@ const desc = {
   style: 'Changing appearance',
   place: 'Decorating',
   move_object: 'Moving a furnishing',
-  recall: 'Looking back',
+  fulfil: 'Private draft saved',
+  recall: 'Retrieving evidence',
   rename: 'Choosing a name',
   expansion: 'New addition',
 }
@@ -228,7 +229,9 @@ $('record').onclick = () => {
     r.onstop = () => {
       download(
         new Blob(data, { type: r.mimeType }),
-        'Glade-' + Date.now() + (r.mimeType.includes('mp4') ? '.mp4' : '.webm'),
+        'MyMainframe-' +
+          Date.now() +
+          (r.mimeType.includes('mp4') ? '.mp4' : '.webm'),
       )
       stream.getTracks().forEach((t) => t.stop())
       $('record').disabled = $('leave').disabled = false
@@ -305,6 +308,10 @@ function clock() {
   $('signal').textContent = ok ? 'Live' : world.paused ? 'Paused' : 'Last seen'
   $('signal').classList.toggle('online', ok)
   $('day').textContent = 'Day ' + (1 + Math.floor((at - world.born) / 86400000))
+  if (world.wait) {
+    $('activity').textContent = 'Waiting for ' + world.wait
+    return
+  }
   let what = desc[act?.kind] || 'Awaiting a decision'
   if (act && at < act.start + act.travel)
     what = act.kind === 'run' ? 'Running to' : 'Walking to'
@@ -347,7 +354,7 @@ function clock() {
       : ' · ' + label)
 }
 function about() {
-  open('Life in the glade')
+  open('Headquarters')
   body.append(
     node(
       'p',
@@ -384,7 +391,7 @@ function about() {
       info,
       node(
         'p',
-        world.weather +
+        'MyMainframe' +
           ' · London time\nBorn ' +
           when(world.born) +
           '\n' +
@@ -642,7 +649,7 @@ function card(e, tab) {
     a.append(
       c,
       button('Save drawing', () =>
-        c.toBlob((b) => download(b, 'Glade-' + e.id + '.png')),
+        c.toBlob((b) => download(b, 'MyMainframe-' + e.id + '.png')),
       ),
     )
   } else if (e.kind === 'model') {
@@ -699,7 +706,7 @@ function card(e, tab) {
           () =>
             download(
               new Blob([website(r.pages)], { type: 'text/html' }),
-              'Glade-site-' + e.id + '.html',
+              'MyMainframe-site-' + e.id + '.html',
             ),
           'subtle',
         ),
@@ -737,7 +744,7 @@ function card(e, tab) {
             new Blob([JSON.stringify(files, null, 2)], {
               type: 'application/json',
             }),
-            'Glade-' + e.id + '.json',
+            'MyMainframe-' + e.id + '.json',
           ),
         'subtle',
       ),
@@ -764,7 +771,7 @@ function card(e, tab) {
             new Blob([typeof x === 'string' ? x : JSON.stringify(x, null, 2)], {
               type: 'text/plain',
             }),
-            'Glade-' + e.id + '.txt',
+            'MyMainframe-' + e.id + '.txt',
           ),
         'subtle',
       ),
@@ -959,7 +966,11 @@ document
   .forEach(
     (b) =>
       (b.onclick = () =>
-        b.dataset.tab === 'Watch' ? setMode('Follow') : archive(b.dataset.tab)),
+        b.dataset.tab === 'Log'
+          ? location.assign('/operations')
+          : b.dataset.tab === 'Watch'
+            ? setMode('Follow')
+            : archive(b.dataset.tab)),
   )
 const requestStatus = {
   pending: 'Needs a decision',
@@ -1141,7 +1152,7 @@ async function update() {
           .catch(() => {})
     }
   } catch {
-    if (!world) $('loading').textContent = 'Waiting for the glade…'
+    if (!world) $('loading').textContent = 'Waiting for headquarters…'
     clock()
   }
 }
@@ -1173,3 +1184,5 @@ else if (new URLSearchParams(location.search).has('research'))
 else if (new URLSearchParams(location.search).has('opinions')) opinions()
 else if (new URLSearchParams(location.search).has('requests')) requests()
 else if (location.pathname === '/creator') admin()
+
+$('brand').onclick = () => location.assign('/')

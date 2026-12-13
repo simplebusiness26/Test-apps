@@ -123,7 +123,7 @@ test('paired commercial boot, distinct names, no unscoped activity or invented e
     )
     enact(w, d, 20)
     w.seq++
-    assert.equal(w.site, 'lab')
+    assert.equal(w.site, 'home')
     assert(d.proposal.missing.includes('sources'))
   }
   assert.equal(w.ventures.length, 3)
