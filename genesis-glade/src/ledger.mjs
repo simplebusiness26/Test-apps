@@ -14,6 +14,21 @@ export function ledger(old, b, now) {
   if (b.seed)
     for (let k = 0; k < 2; k++) s.used[k] = Math.max(s.used[k], b.seed[k])
   const id = i + '-' + b.call
+  if (b.op === 'recheck') {
+    check(
+      b.seed && b.revision && Number.isFinite(b.external) && b.external >= 0,
+      'permissions',
+    )
+    if (
+      s.external === 10000 &&
+      s.rechecked !== b.revision &&
+      !Object.keys(s.pending).length
+    ) {
+      s.rechecked = b.revision
+      s.external = b.external
+    }
+    if (s.external + s.used[0] + s.used[1] >= 9000) return { allowed: false, s }
+  }
   if (b.op === 'reserve') {
     check(Number.isFinite(b.hold) && b.hold > 0 && !s.pending[id], 'duplicate')
     for (const [key, p] of Object.entries(s.pending))

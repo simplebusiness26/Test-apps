@@ -1,3 +1,4 @@
+import { review } from './business.mjs'
 import { releaseSite } from './publishing.mjs'
 import { worldSearch } from './access.mjs'
 import { recoverDraft, readPDF, pdfSample } from './studio.mjs'
@@ -327,6 +328,51 @@ export class Inhabitant {
     }
     if (p === '/owner') {
       const b = await req.json()
+      if (b.op === 'verifySearch') {
+        try {
+          const r = await searchDesk(this.env, this.slot, 'read', {
+            topic: 'UK small business statistics government',
+            reason: 'Verify owner search integration',
+            gap: 'Can the service retrieve public business statistics?',
+          })
+          return json({ count: r.articles.length, cached: r.cached, at: r.at })
+        } catch (e) {
+          return json({ error: fault(e) })
+        }
+      }
+      if (b.op === 'resumeQuota') {
+        const env = this.env
+        if (
+          env.SHARE_DAY !== day(now) ||
+          !env.REV ||
+          w.lease ||
+          w.paused ||
+          !['daily_reserve', 'quota'].includes(w.issue)
+        )
+          return reject(409)
+        const result = await pool(env, {
+          op: 'recheck',
+          day: day(now),
+          slot: this.slot,
+          revision: env.REV,
+        })
+        if (!result.allowed) return reject(409)
+        return db.transaction(async (tx) => {
+          const current = await tx.get('life')
+          check(
+            !current.paused &&
+              !current.lease &&
+              current.seq === w.seq &&
+              current.retryVersion !== env.REV,
+            'busy',
+          )
+          current.retryVersion = env.REV
+          current.due = Math.max(now + 2000 * this.slot, current.restUntil || 0)
+          await tx.put('life', current)
+          await tx.setAlarm(current.due)
+          return json({ due: current.due })
+        })
+      }
       if (b.op === 'webGrant') {
         try {
           return json(await searchDesk(this.env, this.slot, 'grant', b))
@@ -594,6 +640,7 @@ export class Inhabitant {
           world: publicView(w, now),
           modules,
           slot: this.slot,
+          ventures: w.ventures || [],
           plan: w.intent,
           stats: w.totals,
           recovered: w.recovered,
@@ -679,7 +726,9 @@ export class Inhabitant {
           check(!current.lease && w.seq === current.seq, 'busy')
           const v = migrate(current)
           let row
-          if (b.op === 'publishSite') row = await releaseSite(tx, v, b, key)
+          if (b.op === 'reviewVenture') row = review(v, b)
+          else if (b.op === 'publishSite')
+            row = await releaseSite(tx, v, b, key)
           else if (b.op === 'compareBrowsers') {
             check(
               survey?.kitesurf && survey?.chromium && !v.comparison,

@@ -307,6 +307,82 @@ export function creator({
         body.inert = false
       }
     }
+    const business = node('details', null, 'options')
+    business.open = true
+    const plans = s.ventures || []
+    const complete = plans.filter((x) => !x.missing.length).length
+    const active = plans.find((x) => x.approved)
+    business.append(
+      node('summary', 'Business plans · ' + w.name),
+      node(
+        'p',
+        active
+          ? 'Approved · ' + active.product
+          : complete +
+              ' of 3 ready for review. Each plan needs two saved sources and a resource list.',
+      ),
+    )
+    for (const p of plans) {
+      const box = node('details', null, 'options')
+      box.append(
+        node('summary', 'Plan ' + p.slot + ' · ' + (p.product || 'Draft')),
+      )
+      for (const [k, v] of Object.entries(p))
+        if (typeof v === 'string')
+          box.append(node('strong', k.replace(/([A-Z])/g, ' $1')), node('p', v))
+      for (const a of p.sources || [])
+        box.append(
+          node('strong', '#' + a.ref + ' ' + a.title),
+          node('p', a.url),
+          node('p', a.excerpt),
+        )
+      if (p.missing.length)
+        box.append(node('p', 'Missing · ' + p.missing.join(', ')))
+      if (!active) {
+        const note = node('textarea')
+        note.placeholder = 'Feedback or resources verified'
+        const send = (approve) => {
+          if (note.value.trim().length < 10)
+            return alert('Add a short review first.')
+          if (
+            approve &&
+            !confirm(
+              'I checked the evidence and confirmed every required resource is available at £0. Approve this plan and its infrastructure together?',
+            )
+          )
+            return
+          act(
+            'reviewVenture',
+            {
+              life: w.id,
+              slot: p.slot,
+              revision: p.revision,
+              note: note.value,
+              approve,
+              ready: approve,
+              evidenceReviewed: approve,
+            },
+            'Review saved.',
+          )
+        }
+        box.append(
+          note,
+          button('Request revision', () => send(false), 'subtle'),
+        )
+        if (complete === 3)
+          box.append(button('Approve plan and resources', () => send(true)))
+      }
+      business.append(box)
+    }
+    business.append(
+      node('p', 'The Maw · Dormant during preparation'),
+      button(
+        'Preview attack',
+        () => location.assign('/?preview=maw&resident=' + slot),
+        'subtle',
+      ),
+    )
+    body.append(business)
     function picker(parent, request) {
       const help = {
         cottage:

@@ -326,6 +326,11 @@ export function enact(w, d, now) {
       result: result || d.pageError || 'saved',
     },
   ]
+  if (d.proposal)
+    w.ventures = [
+      ...(w.ventures || []).filter((x) => x.slot !== d.proposal.slot),
+      d.proposal,
+    ]
   learn(w, d, p)
   w.restUntil = now + Math.max(p.travel, 60000 * d.minutes)
   return p

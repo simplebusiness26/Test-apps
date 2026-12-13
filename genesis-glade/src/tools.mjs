@@ -367,7 +367,9 @@ export function validate(d, w) {
         ? str(content, 3200).split(/\s+/).slice(0, 6).join(' ').slice(0, 72)
         : kind === 'develop'
           ? str(d.project, 60) || 'main.js'
-          : ''),
+          : works.includes(kind)
+            ? str(d.project, 60) || 'Untitled ' + kind + ' #' + (w.seq + 1)
+            : ''),
     project = str(d.project, 60)
   if (works.includes(kind) || ['diary', 'request'].includes(kind))
     check(title, 'title')
