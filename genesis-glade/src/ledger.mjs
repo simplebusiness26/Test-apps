@@ -14,6 +14,19 @@ export function ledger(old, b, now) {
   if (b.seed)
     for (let k = 0; k < 2; k++) s.used[k] = Math.max(s.used[k], b.seed[k])
   const id = i + '-' + b.call
+  if (b.op === 'probe') {
+    // One fixed diagnostic per account day. Retain the upper bound even on timeout.
+    if (
+      !b.seed ||
+      s.probeAt ||
+      Object.keys(s.pending).length ||
+      s.external + s.used[0] + s.used[1] + 20 > 10000 ||
+      Date.parse(today + 'T23:57:00Z') <= now
+    )
+      return { allowed: false, s }
+    s.probeAt = now
+    s.external += 20
+  }
   if (b.op === 'recheck') {
     check(
       b.seed && b.revision && Number.isFinite(b.external) && b.external >= 0,

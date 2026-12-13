@@ -1,3 +1,4 @@
+import { probe } from './probe.mjs'
 import { payment, account } from './commerce.mjs'
 import {
   extract,
@@ -383,6 +384,32 @@ export class Inhabitant {
         ].includes(b.op)
       )
         return reject(409)
+      if (
+        b.op === 'checkInference' &&
+        this.slot === 1 &&
+        this.env.PAIR &&
+        this.env.AI
+      ) {
+        const today = day(now)
+        const cached = await db.get('probeResult')
+        if (cached?.day === today) return json(cached)
+        if (
+          this.env.SHARE_DAY !== today ||
+          !Number.isFinite(Number(this.env.METERED)) ||
+          Number(this.env.METERED) > 8900 ||
+          !['quota', 'daily_reserve'].includes(w.issue)
+        )
+          return reject(409)
+        const grant = await pool(this.env, {
+          op: 'probe',
+          slot: this.slot,
+          day: today,
+        })
+        if (!grant.allowed) return reject(409)
+        const result = await probe(this.env.AI)
+        await db.put('probeResult', result)
+        return json(result)
+      }
       if (b.op === 'providerStatus')
         return json({
           sample: this.env.METERED,
