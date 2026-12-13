@@ -39,9 +39,10 @@ export function rehearsal(renderer, state) {
   const flame = new T.PointLight(0xff4716, 12, 8)
   flame.position.set(0, 1, 1.4)
   scene.add(moon, sky, flame)
-  for (let i = 0; i < 54; i++) {
-    const x = Math.sin(i * 71) * 11,
-      z = -3 - ((i * 37) % 17)
+  const legs = []
+  for (let i = 0; i < 92; i++) {
+    const x = (i % 2 ? 1 : -1) * (4.4 + Math.abs(Math.sin(i * 71)) * 6),
+      z = 4 - ((i * 37) % 42)
     part(scene, spike, skin, x, 2, z, 0.6, 7 + (i % 5), 0.6)
   }
   part(root, ball, skin, 0, 2, -1, 1.5, 1.9, 1.7)
@@ -90,6 +91,7 @@ export function rehearsal(renderer, state) {
         3.48,
         0.48,
       )
+      legs.push({ leg, sign, i })
       leg.rotation.z = Math.PI + sign * 0.42
     }
   }
@@ -140,44 +142,97 @@ export function rehearsal(renderer, state) {
       0.14 + (i % 4) * 0.1,
       0.24,
     )
+  const embers = Array.from({ length: 42 }, (_, i) =>
+    part(scene, ball, i % 3 ? ember : black, 0, 0, 0, 0.023, 0.038, 0.023),
+  )
+  const witness = state.other && inhabitant(state.other.look, state.other.slot)
+  if (witness) scene.add(witness.rig)
+  const smooth = T.MathUtils.smoothstep
   const start = performance.now()
-  const clamp = (t) => T.MathUtils.clamp(t, 0, 1)
   return (ms) => {
-    const t = (ms - start) / 1000
-    const approach = T.MathUtils.smoothstep(t, 0, 5),
-      bite = T.MathUtils.smoothstep(t, 5, 5.75),
-      rise = T.MathUtils.smoothstep(t, 6, 8)
-    const retreat = T.MathUtils.smoothstep(t, 8, 11)
-    root.position.z = -7 + 5.6 * approach - 10 * retreat
-    head.position.set(
-      0.08 * Math.sin(3 * t),
-      2.85 + 0.09 * Math.sin(t * 4) - 1.55 * bite + 1.9 * rise,
-      1.05 + 0.25 * bite,
-    )
-    jaw.rotation.x =
-      0.12 +
-      1.05 * T.MathUtils.smoothstep(t, 3, 5) -
-      1.09 * T.MathUtils.smoothstep(t, 5.63, 5.95)
-    actor.pose(t, 'observe')
-    actor.rig.visible = t < 5.91
-    actor.rig.position.set(
+    const t = Math.max(0, (ms - start) / 1000)
+    const run = smooth(t, 1.6, 2.2) * (1 - smooth(t, 9.8, 10.35))
+    const distance = Math.min(8, Math.max(0, t - 2)) * 2.65
+    const z = distance - 21.2
+    const weave = run * Math.sin(distance * 0.64) * 0.98
+    const close = smooth(t, 2, 10)
+    const strike = smooth(t, 9.68, 10.52)
+    const lift = smooth(t, 10.42, 11.28)
+    const swallow = smooth(t, 11.03, 11.53)
+    const retreat = smooth(t, 12.3, 16.5)
+    const catchX = weave * (1 - strike)
+    const stride = t * 8
+    root.position.set(
+      catchX - 0.61 * run * Math.cos(distance * 0.64) * (1 - close),
       0,
-      0.04 + clamp((t - 5.5) * 2) * 0.5,
-      0.47 - 0.54 * bite,
+      z - 10 + 8.63 * close - 17 * retreat,
     )
-    actor.rig.rotation.y = 3 * T.MathUtils.smoothstep(t, 1, 3)
-    scar.visible = t > 5.83
+    root.rotation.y = 0.27 * run * Math.cos(distance * 0.64) * (1 - close)
+    for (const { leg, sign, i } of legs) {
+      const step = stride + 2.1 * i + (sign * Math.PI) / 2
+      leg.rotation.x = 0.48 * Math.sin(step)
+      leg.position.y = 1.44 + 0.42 * Math.max(0, Math.cos(step))
+      leg.position.z = -i * 0.83 + 0.47 * Math.sin(step)
+    }
+    head.position.set(
+      0.13 * Math.sin(t * 3) * (1 - strike),
+      2.72 +
+        0.15 * Math.sin(stride * 2) * (1 - strike) -
+        1.68 * strike +
+        2.1 * lift,
+      1.05 + 0.28 * strike,
+    )
+    head.rotation.z =
+      0.08 * Math.sin(2 * t) + 0.21 * Math.sin(9 * t) * lift * (1 - swallow)
+    jaw.rotation.x =
+      0.13 + 0.99 * smooth(t, 8.45, 10.15) - 1.02 * smooth(t, 11.16, 11.57)
+    actor.pose(t, t >= 1.82 && t < 10.56 ? 'run' : 'observe')
+    actor.rig.visible = t < 11.52
+    actor.rig.position.set(
+      catchX,
+      0.04 + 1.87 * lift + 0.64 * swallow,
+      z + 0.67 - 0.22 * strike - 0.68 * swallow,
+    )
+    actor.rig.rotation.y =
+      Math.PI * (smooth(t, 0.25, 1.21) - smooth(t, 1.5, 2.18)) +
+      0.52 * run * Math.cos(distance * 0.64)
+    actor.rig.rotation.z = lift * (1.43 + 0.18 * Math.sin(t * 14))
+    actor.rig.position.x += lift * 0.76
+    if (witness) {
+      witness.pose(t + 0.35, 'observe')
+      witness.rig.position.set(-2.35, 0, -2)
+      witness.rig.rotation.y = 0.89
+    }
+    scar.visible = t >= 11.43
+    const burst = t - 11.4
+    embers.forEach((mesh, i) => {
+      const radius = burst * (1 + (i % 8) * 0.36)
+      mesh.visible = burst > 0 && burst < 2
+      mesh.position.set(
+        Math.cos(i * 2.4) * radius,
+        Math.max(0.04, 3 + burst * (i % 6) - 7 * burst ** 2),
+        0.6 + Math.sin(i * 2.4) * radius,
+      )
+    })
+    flame.position.set(weave, 1.18, z + 1.54)
     flame.intensity =
-      8 + 3 * Math.sin(5 * t) + 28 * Math.exp(-(((t - 5.9) * 7) ** 2))
+      8 + 3 * Math.sin(t * 5) + 45 * Math.exp(-(((t - 11.44) * 8) ** 2))
     camera.aspect =
       renderer.domElement.clientWidth / renderer.domElement.clientHeight
     camera.updateProjectionMatrix()
+    const wide = camera.aspect < 0.75 ? 1.18 : 1
+    const shake = 0.085 * Math.exp(-(((t - 11.47) * 6) ** 2))
+    const side = 1.38 * Math.sin(0.68 * t) * run
     camera.position.set(
-      Math.sin(t * 0.58) * 1.45,
-      1.36 + retreat * 2.9,
-      6.4 - 1.95 * bite + 1.6 * rise,
+      side + 0.45 * weave + shake * Math.sin(t * 53),
+      1.28 + 0.28 * Math.cos(t) + 0.9 * lift + 3 * retreat,
+      z + wide * (6.4 - 0.91 * run - 1.27 * lift + 1.35 * retreat),
     )
-    camera.lookAt(0, 1.7 - retreat * 1.6, 0)
+    camera.lookAt(
+      0.48 * weave,
+      1.65 + 1.02 * lift - 2.55 * retreat + shake * Math.cos(40 * t),
+      z - 1.17 + 1.24 * close,
+    )
     renderer.render(scene, camera)
   }
 }

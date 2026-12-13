@@ -382,7 +382,7 @@ export function creator({
     business.append(
       node('p', 'The Maw · Dormant during preparation'),
       button(
-        'Preview attack',
+        'Preview chase and attack',
         () => location.assign('/?preview=maw&resident=' + slot),
         'subtle',
       ),
