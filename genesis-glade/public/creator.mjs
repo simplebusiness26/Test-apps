@@ -227,7 +227,7 @@ export function creator({
       info.append(
         node(
           'p',
-          'Shared allowance · ' +
+          s.ledger.external===10000?'Cloudflare quota hold · decisions paused until the next UTC reset.':'Shared allowance · ' +
             Math.ceil(s.ledger.total) +
             ' / 10,000 including reservations and known outside usage',
         ),

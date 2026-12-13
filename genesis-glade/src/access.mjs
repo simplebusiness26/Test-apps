@@ -153,13 +153,18 @@ export async function webSearch(db, id, hash, query, send = fetch, slot = 1) {
     })
     return item
   })
-  const token = new TextDecoder().decode(
-    await crypto.subtle.decrypt(...(await params(hash, id, g.iv)), g.sealed),
-  )
+  let token
+  try {
+    token = new TextDecoder().decode(
+      await crypto.subtle.decrypt(...(await params(hash, id, g.iv)), g.sealed),
+    )
+  } catch {
+    throw Error('search_decryption')
+  }
   const res = await send('https://api.tavily.com/search', {
     method: 'POST',
     redirect: 'error',
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(22000),
     headers: {
       Authorization: 'Bearer ' + token,
       'Content-Type': 'application/json',
@@ -174,8 +179,13 @@ export async function webSearch(db, id, hash, query, send = fetch, slot = 1) {
       include_raw_content: false,
       include_images: false,
     }),
+  }).catch((e) => {
+    throw Error(
+      e.name === 'TimeoutError' ? 'search_timeout' : 'search_transport',
+    )
   })
-  check(res.ok && res.body, 'source_unavailable')
+  if (!res.ok) throw Error('search_http_' + res.status)
+  check(res.body, 'source_unavailable')
   const r = res.body.getReader(),
     decoder = new TextDecoder()
   let t = ''

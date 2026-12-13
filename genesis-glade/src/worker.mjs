@@ -328,10 +328,16 @@ export class Inhabitant {
     }
     if (p === '/owner') {
       const b = await req.json()
+      if (b.op === 'providerStatus')
+        return json({
+          sample: this.env.METERED,
+          day: this.env.SHARE_DAY,
+          signal: w.providerSignal,
+        })
       if (b.op === 'verifySearch') {
         try {
           const r = await searchDesk(this.env, this.slot, 'read', {
-            topic: 'UK small business statistics government',
+            topic: 'Office for National Statistics UK business counts',
             reason: 'Verify owner search integration',
             gap: 'Can the service retrieve public business statistics?',
           })
@@ -948,6 +954,7 @@ export class Inhabitant {
     let usage,
       decision,
       issue,
+      providerSignal,
       stage = 'inference',
       attempted = null,
       rejectedCode,
@@ -1005,6 +1012,17 @@ export class Inhabitant {
       )
     } catch (e) {
       issue = fault(e)
+      if (stage === 'inference') {
+        const msg = String(e.message || '')
+        providerSignal = {
+          at: Date.now(),
+          code: msg.match(/\b[1-9]\d{3}\b/)?.[0],
+          type: issue,
+          limit: /daily|exceeded/i.test(msg),
+          paid: /upgrade|paid plan/i.test(msg),
+          neurons: /neurons/i.test(msg),
+        }
+      }
     }
     const at = Date.now(),
       cost = meter(usage, job.hold)
@@ -1014,6 +1032,7 @@ export class Inhabitant {
       let w = await tx.get('life')
       if (w?.lease?.id !== job.w.calls) return
       w.lease = null
+      if (providerSignal) w.providerSignal = providerSignal
       delete w.repairNotice
       if (decision || w.errors >= 1) delete w.comparison
       const b = w.budget
