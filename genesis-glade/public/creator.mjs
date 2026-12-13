@@ -1,3 +1,4 @@
+import { pendingName, displayFounder } from './founder.mjs'
 let key = ''
 export function creator({
   body,
@@ -132,12 +133,15 @@ export function creator({
       return login(e.message)
     }
     open('Creator console')
+    const shown = (r) =>
+      displayFounder(r.world, residents.find((x) => x.slot !== r.slot)?.world)
+    const founderLabel = shown(s)
     const w = s.world,
       note = node('p', message || '', 'muted')
     const info = node('div', null, 'details')
     info.append(
       node('small', 'Worker · ' + s.version.slice(0, 9)),
-      node('h3', w.name || 'Awaiting identity'),
+      node('h3', founderLabel),
       node(
         'p',
         w.count +
@@ -307,7 +311,7 @@ export function creator({
         .length
     for (const r of residents) {
       const choice = button(
-        r.world.name + ' · ' + pendingCount(r),
+        shown(r) + ' · ' + pendingCount(r),
         async () => {
           if (slot === r.slot) return
           slot = r.slot
@@ -323,7 +327,7 @@ export function creator({
     body.append(choices, note, node('h3', 'What they need'))
     for (const r of residents) {
       const line = node('div', null, 'details')
-      line.append(node('strong', r.world.name))
+      line.append(node('strong', shown(r)))
       const asks = r.requests.filter(
         (x) =>
           x.by === 'inhabitant' &&
@@ -351,9 +355,9 @@ export function creator({
       body.append(line)
     }
     const optional = node('details', null, 'options')
-    optional.append(node('summary', 'Add something for ' + w.name))
+    optional.append(node('summary', 'Add something for ' + founderLabel))
     const profile = node('details', null, 'options')
-    profile.append(node('summary', w.name + ' · activity and budget'), info)
+    profile.append(node('summary', founderLabel + ' · activity and budget'), info)
     let busy = false
     const act = async (op, args, msg) => {
       if (busy) return
@@ -377,7 +381,7 @@ export function creator({
     const complete = plans.filter((x) => !x.missing.length).length
     const active = plans.find((x) => x.approved)
     business.append(
-      node('summary', 'Business plans · ' + w.name),
+      node('summary', 'Business plans · ' + founderLabel),
       node(
         'p',
         active
@@ -444,7 +448,10 @@ export function creator({
     const maw = node('section', null, 'details')
     note.after(maw)
     maw.append(
-      node('small', 'The Maw · ' + (w.name || 'Unnamed')),
+      node(
+        'small',
+        'The Maw · ' + founderLabel + ' · Generation ' + (1 + (w.generation || 0)),
+      ),
       button(
         'Preview chase and attack',
         () => location.assign('/?preview=maw&resident=' + slot),
@@ -487,7 +494,7 @@ export function creator({
           'p',
           w.hunt
             ? 'Hunt already scheduled.'
-            : 'Available once the inhabitant has a name.',
+            : 'Available after initial naming.',
         ),
       )
     else {
@@ -498,7 +505,7 @@ export function creator({
       input.autocapitalize = 'none'
       input.placeholder = w.name
       label.append(input)
-      const fire = button('Release the Maw on ' + w.name, () => {
+      const fire = button('Release the Maw on ' + founderLabel, () => {
         if (input.value !== w.name || busy) return
         fire.disabled = true
         act(
@@ -528,7 +535,7 @@ export function creator({
         node(
           'p',
           'This bypasses commercial reviews and quota holds. After a 45-second countdown the Maw will kill ' +
-            w.name +
+            founderLabel +
             '. Their history and work stay archived. A new inhabitant takes their place.',
         ),
         label,
@@ -813,7 +820,7 @@ export function creator({
           (request ? 'Approve “' + request.title + '” and add ' : 'Add ') +
           mod +
           ' for ' +
-          w.name +
+          founderLabel +
           '?'
         if (!window.confirm(msg + '\n\n' + desc.textContent)) return
         if (request)
@@ -826,7 +833,7 @@ export function creator({
           act(
             'install',
             { module: mod },
-            'Added ' + mod + ' for ' + w.name + '.',
+            'Added ' + mod + ' for ' + founderLabel + '.',
           )
       })
       const change = () => {
@@ -837,7 +844,7 @@ export function creator({
           : ''
         review.hidden = !mod
         review.textContent =
-          (request ? 'Approve and add ' : 'Add ') + mod + ' for ' + w.name
+          (request ? 'Approve and add ' : 'Add ') + mod + ' for ' + founderLabel
       }
       pick.onchange = change
       change()
@@ -847,7 +854,7 @@ export function creator({
       node(
         'p',
         'These are optional extras you can give ' +
-          w.name +
+          founderLabel +
           ' even if they haven’t asked. You’ll confirm before anything changes.',
         'muted',
       ),
@@ -855,7 +862,7 @@ export function creator({
     picker(optional)
     const ideas = node('details', null, 'options')
     const input = node('input')
-    input.placeholder = 'Your idea for ' + w.name
+    input.placeholder = 'Your idea for ' + founderLabel
     input.maxLength = 160
     ideas.append(
       node('summary', 'Your private ideas'),
@@ -872,7 +879,7 @@ export function creator({
       ),
     )
     const tools = node('details', null, 'options')
-    tools.append(node('summary', 'Manage tools for ' + w.name))
+    tools.append(node('summary', 'Manage tools for ' + founderLabel))
     if (s.webAccess) {
       const grant = node('details', null, 'options'),
         token = node('input')
@@ -893,7 +900,7 @@ export function creator({
             ' of ' +
             s.webAccess.cap +
             ' requests today for ' +
-            w.name +
+            founderLabel +
             '. Shared this month · ' +
             s.webAccess.monthUsed +
             ' / 300. Use a free account with billing off. Saving does not test the key.',
@@ -949,7 +956,7 @@ export function creator({
         button(
           'Disable ' + mod,
           () => {
-            if (confirm('Disable ' + mod + ' for ' + w.name + '?'))
+            if (confirm('Disable ' + mod + ' for ' + founderLabel + '?'))
               act('disable', { module: mod }, 'Disabled ' + mod + '.')
           },
           'subtle',
@@ -985,7 +992,7 @@ export function creator({
       card.append(
         node(
           'small',
-          (item.by === 'creator' ? 'Your idea' : 'Review for ' + w.name) +
+          (item.by === 'creator' ? 'Your idea' : 'Review for ' + founderLabel) +
             ' · #' +
             item.id,
         ),
@@ -1039,7 +1046,7 @@ export function creator({
                 node('p', data.result.checks + ' reported checks'),
                 button('Allow sandbox import', () => {
                   if (
-                    confirm('Allow ' + w.name + ' to reuse this exact lib.js?')
+                    confirm('Allow ' + founderLabel + ' to reuse this exact lib.js?')
                   )
                     act(
                       'approveLibrary',
@@ -1078,7 +1085,7 @@ export function creator({
     const journal = node('details', null, 'options'),
       stats = s.study || { notes: 0, sources: 0, reused: 0 }
     journal.append(
-      node('summary', w.name + ' · Research notebook'),
+      node('summary', founderLabel + ' · Research notebook'),
       node(
         'p',
         stats.notes +
@@ -1170,7 +1177,7 @@ export function creator({
     const letters = node('details', null, 'options'),
       msg = node('input')
     letters.append(
-      node('summary', w.name + ' · Private letters'),
+      node('summary', founderLabel + ' · Private letters'),
       node(
         'p',
         'Recent correspondence. All letters stay in the private archive. Never send passwords or access keys.',
@@ -1180,23 +1187,23 @@ export function creator({
       letters.append(
         node(
           'small',
-          (m.from === 'creator' ? 'You' : w.name) + ' · ' + when(m.at),
+          (m.from === 'creator' ? 'You' : founderLabel) + ' · ' + when(m.at),
         ),
         node('p', m.text),
       )
     msg.maxLength = 450
-    msg.placeholder = 'Write to ' + w.name
+    msg.placeholder = 'Write to ' + founderLabel
     letters.append(
       msg,
       button('Send privately', () => {
-        if (msg.value.trim() && confirm('Send this letter to ' + w.name + '?'))
+        if (msg.value.trim() && confirm('Send this letter to ' + founderLabel + '?'))
           act('reply', { text: msg.value }, 'Saved for their next decision.')
       }),
     )
     body.append(journal, letters, optional, ideas, profile, tools)
     const bar = node('p', '', 'muted')
     body.append(
-      node('h3', w.name + ' · backups and clock'),
+      node('h3', founderLabel + ' · backups and clock'),
       node(
         'p',
         'Checkpoints preserve history. Version changes travel through the deployment bridge. This console cannot overwrite a later life with an earlier one.',

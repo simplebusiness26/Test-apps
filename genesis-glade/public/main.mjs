@@ -1,3 +1,4 @@
+import { pendingName, displayFounder } from './founder.mjs'
 import { website } from './site.mjs'
 import { viewer, paint, galleryModel } from './view.mjs'
 import { labels, stations } from '../src/places.mjs'
@@ -157,7 +158,7 @@ $('camera').onclick = () =>
 $('places').onclick = () => {
   if (world)
     select('world', [
-      [world.name || 'Inhabitant', () => setMode('Follow')],
+      [displayFounder(world, world.other), () => setMode('Follow')],
       ...stations(world).map((s) => [where(s), () => setMode('Visit', s)]),
     ])
 }
@@ -171,7 +172,7 @@ function inspect(o) {
       setMode('Visit', o.site)
     }),
     button(
-      'Follow ' + world.name,
+      'Follow ' + displayFounder(world, world.other),
       () => {
         panel.close()
         setMode('Follow')
@@ -350,16 +351,33 @@ function about() {
   body.append(
     node(
       'p',
-      'Two independent residents share this world. Each chooses how to spend time. The clock keeps running when you leave. Your camera moves only your view.',
+      'Two independent founders choose what to sell and how to reach paying customers. Each must present three proposals supported by evidence. The creator reviews each business and its resources together.',
     ),
   )
   if (world) {
     const info = node('div', null, 'details')
     info.append(
-      node('small', 'Chosen identity'),
-      node('h3', world.name),
-      node('p', world.identity),
-      node('small', 'Current goal'),
+      node(
+        'small',
+        pendingName(world, world.other)
+          ? 'Distinct name pending'
+          : 'Chosen identity',
+      ),
+      node('h3', displayFounder(world, world.other)),
+      node(
+        'p',
+        pendingName(world, world.other)
+          ? 'The earlier name was already taken. The founder will choose another.'
+          : world.identity,
+      ),
+      node('small', 'Commercial objective'),
+      node(
+        'p',
+        world.operating
+          ? 'Deliver the approved venture and earn verified revenue.'
+          : 'Develop three viable offers and establish demand.',
+      ),
+      node('small', 'Last goal written by the resident'),
       node('p', world.goal),
     )
     body.append(
@@ -373,7 +391,7 @@ function about() {
           world.count +
           ' decisions · ' +
           world.budget.used.toFixed(1) +
-          ' neurons used today',
+          ' neurons including holds',
       ),
     )
     if (world.issue)
@@ -804,7 +822,7 @@ async function archive(tab, ref) {
             ' ready for review') +
           ' · ' +
           Math.ceil(world.budget.used) +
-          ' neurons today',
+          ' neurons including holds',
       ),
       node(
         'p',
@@ -1096,8 +1114,7 @@ async function update() {
       tabs.replaceChildren(
         ...pair.map((p) => {
           const b = button(
-            (p.name || 'Unnamed') +
-              (s.name === s.other.name ? (p.slot === 1 ? ' · W' : ' · E') : ''),
+            displayFounder(p, p.id === s.id ? s.other : s),
             () => {
               if (slot !== p.slot) location.assign('/?resident=' + p.slot)
             },
@@ -1109,7 +1126,7 @@ async function update() {
       )
     }
     window.dispatchEvent(new Event('board'))
-    $('name').textContent = s.name || 'Unnamed'
+    $('name').textContent = displayFounder(s, s.other)
     clock()
     if (!replay) render?.change(s)
     if (s.seq > latest && !s.activity?.painting) {

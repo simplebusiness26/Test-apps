@@ -158,3 +158,13 @@ test('normalises model-supplied buyer and price structures without adding a pric
   delete raw.proposal.pricing
   await assert.rejects(perform(raw, w, new Map()), /business_offer/)
 })
+import { displayFounder } from '../public/founder.mjs'
+test('a duplicated name is labelled temporarily without overwriting history', () => {
+  const old = { name: 'Kaelen', born: 1 },
+    next = { name: 'Kaelen', born: 2 }
+  assert.equal(displayFounder(old, next), 'Kaelen')
+  assert.equal(displayFounder(next, old), 'New founder')
+  assert.equal(next.name, 'Kaelen')
+  next.name = 'Rowan'
+  assert.equal(displayFounder(next, old), 'Rowan')
+})
